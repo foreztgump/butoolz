@@ -10,6 +10,7 @@ import Sidebar from './Sidebar' // Uncommented import
 // Import types and functions for search data
 import { loadAllMarkerData, type AggregatedMarkerData, type TemporaryMarkerData } from '@/lib/map-data' 
 // Import Search Component (will be created next)
+import { toast } from 'sonner'
 import MapSearch from './MapSearch' // Uncommented import
 // Import LocationLayers
 import LocationLayers from './LocationLayers'
@@ -183,7 +184,8 @@ const Map = () => {
       setLoadError(null)
       setEstimatedBounds(undefined); // Reset bounds on reload
       try {
-        const data = await loadAllMarkerData()
+        const { markers: data, hasFailures } = await loadAllMarkerData()
+        if (hasFailures) toast.error('Some map markers could not load. Reload the page to try again.')
         setAllMarkerData(data)
 
         // --- Calculate bounds from data ---

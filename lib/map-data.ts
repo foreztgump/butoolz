@@ -133,19 +133,19 @@ export function createLeafletIcon(categorySlug: string): L.Icon {
 
 // --- Data Loading Function ---
 
-// Loads one category file. A failed file yields no markers, so it cannot lose the others.
-async function loadCategoryMarkers(slug: string): Promise<AggregatedMarkerData[]> {
+// Loads one category file. A failed file yields null, so it cannot lose the others.
+async function loadCategoryMarkers(slug: string): Promise<AggregatedMarkerData[] | null> {
   try {
     const response = await fetch(`/data/map-markers/${slug}.json`)
     if (!response.ok) {
       console.warn(`Could not fetch marker data for ${slug}: ${response.statusText}`)
-      return []
+      return null
     }
     const markers: MapMarkerData[] = await response.json()
     return markers.map(marker => ({ ...marker, categorySlug: slug }))
   } catch (error) {
     console.error(`Error loading or parsing marker data for ${slug}:`, error)
-    return []
+    return null
   }
 }
 
@@ -153,8 +153,11 @@ async function loadCategoryMarkers(slug: string): Promise<AggregatedMarkerData[]
  * Loads marker data from all known category JSON files in parallel.
  * Runs client-side.
  */
-export async function loadAllMarkerData(): Promise<AggregatedMarkerData[]> {
+export async function loadAllMarkerData(): Promise<{ markers: AggregatedMarkerData[]; hasFailures: boolean }> {
   const categorySlugs = Object.keys(iconConfigMapping).filter(slug => slug !== 'fallback'); // Exclude fallback
   const markersByCategory = await Promise.all(categorySlugs.map(loadCategoryMarkers))
-  return markersByCategory.flat()
+  return {
+    markers: markersByCategory.flatMap(markers => markers ?? []),
+    hasFailures: markersByCategory.includes(null),
+  }
 }

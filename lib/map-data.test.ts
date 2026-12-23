@@ -44,11 +44,12 @@ describe('loadAllMarkerData', () => {
     resolvers.reverse().forEach((resolve) => resolve())
 
     expect(startedBeforeFirstResponse).toBe(CATEGORY_SLUGS.length)
-    const markers = await loading
+    const { markers, hasFailures } = await loading
+    expect(hasFailures).toBe(false)
     expect(markers.map((marker) => marker.categorySlug)).toEqual(CATEGORY_SLUGS)
   })
 
-  it('keeps the other categories when one file is missing and one request fails', async () => {
+  it('keeps the other categories and reports the failure when one file is missing and one request fails', async () => {
     const [missingSlug, failingSlug, ...loadedSlugs] = CATEGORY_SLUGS
     fetchMock.mockImplementation(async (url) => {
       if (url === markerUrl(missingSlug)) return { ok: false, statusText: 'Not Found' } as Response
@@ -56,8 +57,9 @@ describe('loadAllMarkerData', () => {
       return markerResponse(url)
     })
 
-    const markers = await loadAllMarkerData()
+    const { markers, hasFailures } = await loadAllMarkerData()
 
+    expect(hasFailures).toBe(true)
     expect(markers.map((marker) => marker.categorySlug)).toEqual(loadedSlugs)
   })
 })
