@@ -147,11 +147,11 @@ interface ResultDisplayProps {
   icon?: React.ReactNode
 }
 
-// Result Display Component
 // A blank target has no final damage, and no mitigation to show either.
 const mitigationPercent = ({ mitigationFactor, finalDamage }: { mitigationFactor: number; finalDamage: number | null }) =>
   finalDamage === null ? null : mitigationFactor * 100
 
+// Result Display Component
 const ResultDisplay: React.FC<ResultDisplayProps> = ({
   label,
   value,
