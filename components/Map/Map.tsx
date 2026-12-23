@@ -185,7 +185,10 @@ const Map = () => {
       setEstimatedBounds(undefined); // Reset bounds on reload
       try {
         const { markers: data, hasFailures } = await loadAllMarkerData()
-        if (hasFailures) toast.error('Some map markers could not load. Reload the page to try again.')
+        if (hasFailures) {
+          const lost = data.length > 0 ? 'Some map markers' : 'The map'
+          toast.error(`${lost} could not load. Reload the page to try again.`)
+        }
         setAllMarkerData(data)
 
         // --- Calculate bounds from data ---
