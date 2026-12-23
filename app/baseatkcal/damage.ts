@@ -23,8 +23,8 @@ export const calculateAverageDamageOutput = ({ totalAttack, critRate, critDmgBon
 }
 
 // Final damage, after mitigation. A blank target field gives no figure; a typed 0 counts as filled in.
-export const calculateFinalDamage = (avgDamageOutput: number, mitigationFactor: number, target: TargetInput): number => {
-  if (target.defense === "" || target.level === "") return 0
+export const calculateFinalDamage = (avgDamageOutput: number, mitigationFactor: number, target: TargetInput): number | null => {
+  if (target.defense === "" || target.level === "") return null
 
   return avgDamageOutput * (1 - mitigationFactor)
 }

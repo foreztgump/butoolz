@@ -33,6 +33,8 @@ import { BASE_CRIT_MULTIPLIER, calculateAverageDamageOutput, calculateFinalDamag
 const VIOLET_ACCENT = "text-violet-600"
 const VIOLET_ICON = "text-violet-500"
 const VIOLET_BADGE = "bg-violet-100 text-violet-800 border-violet-300"
+const EMPTY_VALUE = "—"
+const TARGET_NEEDED_MESSAGE = "Enter target defense and level"
 
 // Define interface for the change object
 interface ChangeInfo {
@@ -139,7 +141,7 @@ const StatInput: React.FC<StatInputProps> = ({
 // Define props interface for ResultDisplay
 interface ResultDisplayProps {
   label: string
-  value: number
+  value: number | null
   change?: ChangeInfo | null
   highlight?: boolean
   icon?: React.ReactNode
@@ -159,7 +161,7 @@ const ResultDisplay: React.FC<ResultDisplayProps> = ({
       {label}
     </div>
     <div className="flex items-center gap-2 text-sm font-medium">
-      <span className={highlight ? VIOLET_ACCENT : ""}>{value.toFixed(2)}</span>
+      <span className={highlight ? VIOLET_ACCENT : ""}>{value === null ? EMPTY_VALUE : value.toFixed(2)}</span>
       {change && (
         <span
           className={`flex items-center text-xs ${
@@ -245,7 +247,7 @@ export default function BaseAttackCalculator() {
       totalAttack: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
     // Equipment A results
     equipmentA: {
@@ -256,7 +258,7 @@ export default function BaseAttackCalculator() {
       defPen: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
     // Equipment B results
     equipmentB: {
@@ -267,7 +269,7 @@ export default function BaseAttackCalculator() {
       defPen: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
     // Buff results (applied to BASE stats for now)
     buffs: {
@@ -281,7 +283,7 @@ export default function BaseAttackCalculator() {
       defPen: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
   })
 
@@ -397,7 +399,7 @@ export default function BaseAttackCalculator() {
     defPen: number; 
     avgDamageOutput: number; 
     mitigationFactor: number; 
-    finalDamage: number; 
+    finalDamage: number | null; 
   } => {
     let atkBuff = 0
     let crBuff = 0
@@ -470,11 +472,12 @@ export default function BaseAttackCalculator() {
 
     // If there are errors, reset results and stop calculation
     if (Object.values(validationErrors).some(isError => isError)) {
+    const invalidFinalDamage = calculateFinalDamage(0, 0, targetStats);
     setResults({
-        base: { totalAttack: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
-        equipmentA: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
-        equipmentB: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
-        buffs: { atkBonus: 0, crBonus: 0, cdBonus: 0, totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
+        base: { totalAttack: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
+        equipmentA: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
+        equipmentB: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
+        buffs: { atkBonus: 0, crBonus: 0, cdBonus: 0, totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
       });
       return; // Stop calculation if inputs are invalid
     }
@@ -587,7 +590,9 @@ export default function BaseAttackCalculator() {
   }, [baseStats, targetStats, equipmentA, equipmentB, buffs, applyBuffs, calculateTotalAttack, calculateMitigationFactor]) // Recalculate when any input changes
 
   // Helper to format change percentage/value
-  const formatChange = (newValue: number, baseValue: number): ChangeInfo | null => {
+  const formatChange = (newValue: number | null, baseValue: number | null): ChangeInfo | null => {
+    if (newValue === null || baseValue === null) return null;
+
     const nv = safeParseFloat(newValue); // Ensure numbers
     const bv = safeParseFloat(baseValue);
 
@@ -617,6 +622,8 @@ export default function BaseAttackCalculator() {
     const dmgA = results.equipmentA.finalDamage;
     const dmgB = results.equipmentB.finalDamage;
 
+    if (dmgA === null || dmgB === null) return { winner: "None", text: TARGET_NEEDED_MESSAGE };
+
     // If both results are effectively zero, inputs are likely missing/invalid
     if (Math.abs(dmgA) < 0.01 && Math.abs(dmgB) < 0.01) {
       return { winner: "None", text: "(Enter Stats)" }; // Indicate need for input
@@ -630,7 +637,11 @@ export default function BaseAttackCalculator() {
 
   // Determine if current buffs are beneficial compared to BASE stats
   const areBuffsBeneficial = () => {
-    const diff = results.buffs.finalDamage - results.base.finalDamage
+    const buffed = results.buffs.finalDamage
+    const unbuffed = results.base.finalDamage
+    if (buffed === null || unbuffed === null) return { beneficial: "Unknown", text: TARGET_NEEDED_MESSAGE }
+
+    const diff = buffed - unbuffed
     if (Math.abs(diff) < 0.01) return { beneficial: "Neutral", text: "(No Change)" } // Neutral if very close
     if (diff > 0) return { beneficial: "Yes", text: "(Buffs Help)" }
     return { beneficial: "No", text: "(Buffs Hurt)" }
@@ -639,6 +650,8 @@ export default function BaseAttackCalculator() {
   // Determine the best setup (Base vs Equip A vs Equip B vs Buffs on Base)
   // Note: This doesn't compare Equip A+Buffs vs Equip B+Buffs yet
   const getBestSetup = () => {
+    if (results.base.finalDamage === null) return TARGET_NEEDED_MESSAGE
+
     const setups = [
       { name: "Base", damage: results.base.finalDamage },
       { name: "Equip A", damage: results.equipmentA.finalDamage },
@@ -646,9 +659,9 @@ export default function BaseAttackCalculator() {
       { name: "Base+Buffs", damage: results.buffs.finalDamage },
     ]
 
-    setups.sort((a, b) => b.damage - a.damage) // Sort descending by damage
+    setups.sort((a, b) => (b.damage ?? 0) - (a.damage ?? 0)) // Sort descending by damage
 
-    if (setups[0].damage <= 0) return "No Damage" // Handle case where all damage is 0 or negative
+    if ((setups[0].damage ?? 0) <= 0) return "No Damage" // Handle case where all damage is 0 or negative
 
     return setups[0].name
   }

@@ -33,10 +33,10 @@ describe('calculateFinalDamage', () => {
     ['defense', { defense: '', level: '45' }],
     ['level', { defense: '5000', level: '' }],
     ['defense and level', { defense: '', level: '' }],
-  ])('shows no damage while target %s is blank', (_blank, target) => {
+  ])('gives no damage figure while target %s is blank', (_blank, target) => {
     const damage = calculateFinalDamage(2000, 0, target)
 
-    expect(damage).toBe(0)
+    expect(damage).toBeNull()
   })
 
   it('counts a typed 0 as filled in', () => {
