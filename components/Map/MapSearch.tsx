@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useId, useRef } from 'react'
 import type { AggregatedMarkerData } from '@/lib/map-data'
 import { Input } from "@/components/ui/input" // Assuming Shadcn Input
 // Use standard div for scrolling for now
 import { ScrollArea } from "@/components/ui/scroll-area" // Import ScrollArea
 import { SearchIcon } from 'lucide-react'
+import { getSearchKeyAction, NO_ACTIVE_RESULT } from './searchKeyboard'
 
 interface MapSearchProps {
   allMarkers: AggregatedMarkerData[]
@@ -22,7 +23,9 @@ const MapSearch: React.FC<MapSearchProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('')
   const [searchResults, setSearchResults] = useState<AggregatedMarkerData[]>([])
-  const [isFocused, setIsFocused] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(NO_ACTIVE_RESULT)
+  const [isOpen, setIsOpen] = useState(false)
+  const listboxId = useId()
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
   // Debounce search term updates slightly to avoid excessive filtering on fast typing
@@ -30,6 +33,7 @@ const MapSearch: React.FC<MapSearchProps> = ({
 
   // Filter markers based on the debounced search term
   useEffect(() => {
+    setActiveIndex(NO_ACTIVE_RESULT) // The old index would point at a different marker
     if (isLoading || error || !debouncedSearchTerm) {
       setSearchResults([]);
       return;
@@ -44,11 +48,16 @@ const MapSearch: React.FC<MapSearchProps> = ({
 
   }, [debouncedSearchTerm, allMarkers, isLoading, error]);
 
+  const closeResults = () => {
+    setIsOpen(false)
+    setActiveIndex(NO_ACTIVE_RESULT)
+  }
+
   // Handle clicking outside to close results
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-        setIsFocused(false);
+        closeResults();
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -61,10 +70,27 @@ const MapSearch: React.FC<MapSearchProps> = ({
     onSelect(marker.lat, marker.lng)
     setSearchTerm('') // Clear search term after selection
     setSearchResults([]) // Clear results
-    setIsFocused(false) // Close dropdown
+    closeResults()
   }
 
-  const showResults = isFocused && searchTerm.length > 0 && !isLoading && !error;
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!searchTerm || event.nativeEvent.isComposing) return
+    const action = getSearchKeyAction(event.key, activeIndex, searchResults.length)
+    if (!action) return
+    if (action.type === 'close') {
+      closeResults() // Leaves the default action alone, so Tab still moves focus
+      return
+    }
+    event.preventDefault()
+    if (action.type === 'choose') {
+      handleSelectResult(searchResults[action.index])
+      return
+    }
+    setIsOpen(true)
+    setActiveIndex(action.index)
+  }
+
+  const showResults = isOpen && searchTerm.length > 0 && !isLoading && !error;
 
   return (
     <div 
@@ -80,39 +106,78 @@ const MapSearch: React.FC<MapSearchProps> = ({
           type="text"
           placeholder="Search markers by title..."
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          onFocus={() => setIsFocused(true)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value)
+            setIsOpen(true)
+          }}
+          onFocus={() => setIsOpen(true)}
+          onKeyDown={handleKeyDown}
+          role="combobox"
+          aria-label="Search markers"
+          aria-autocomplete="list"
+          aria-expanded={showResults && searchResults.length > 0}
+          aria-controls={listboxId}
+          aria-activedescendant={activeIndex === NO_ACTIVE_RESULT ? undefined : getOptionId(listboxId, activeIndex)}
+          autoComplete="off"
           className="w-full pl-9 pr-4 py-2 border"
           disabled={isLoading || !!error}
         />
       </div>
 
-      {isFocused && isLoading && <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-popover p-2 text-sm text-muted-foreground shadow-md">Loading all marker data...</div>}
-      {isFocused && error && <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-destructive p-2 text-sm text-destructive-foreground shadow-md">{error}</div>}
+      {isOpen && isLoading && <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-popover p-2 text-sm text-muted-foreground shadow-md">Loading all marker data...</div>}
+      {isOpen && error && <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-destructive p-2 text-sm text-destructive-foreground shadow-md">{error}</div>}
 
       {showResults && (
-        <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-popover shadow-md">
+        <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-[hsl(var(--popover))] text-[hsl(var(--popover-foreground))] shadow-md">
           <ScrollArea className="h-60 w-full p-2">
             {searchResults.length > 0 ? (
-              <ul>
-                {searchResults.map((marker, index) => (
-                  <li 
-                    key={`${marker.categorySlug}-${index}-${marker.lat}`}
-                    onClick={() => handleSelectResult(marker)}
-                    className="cursor-pointer p-2 hover:bg-accent rounded text-sm text-gray-800"
-                  >
-                    {marker.title || 'Untitled Marker'} 
-                    <span className="text-xs text-muted-foreground ml-1">({marker.popup.split('<br>')[0]})</span>
-                  </li>
-                ))}
-              </ul>
+              <SearchResultList
+                listboxId={listboxId}
+                results={searchResults}
+                activeIndex={activeIndex}
+                onSelect={handleSelectResult}
+              />
             ) : (
-              <p className="p-2 text-sm text-muted-foreground text-center">No results found.</p>
+              <p className="p-2 text-sm text-[hsl(var(--muted-foreground))] text-center">No results found.</p>
             )}
           </ScrollArea>
         </div>
       )}
     </div>
+  )
+}
+
+const getOptionId = (listboxId: string, index: number) => `${listboxId}-option-${index}`
+
+interface SearchResultListProps {
+  listboxId: string
+  results: AggregatedMarkerData[]
+  activeIndex: number
+  onSelect: (marker: AggregatedMarkerData) => void
+}
+
+const SearchResultList: React.FC<SearchResultListProps> = ({ listboxId, results, activeIndex, onSelect }) => {
+  // Focus stays in the input, so the browser does not scroll to the active option itself
+  useEffect(() => {
+    document.getElementById(getOptionId(listboxId, activeIndex))?.scrollIntoView({ block: 'nearest' })
+  }, [listboxId, activeIndex])
+
+  return (
+    <ul id={listboxId} role="listbox" aria-label="Search results">
+      {results.map((marker, index) => (
+        <li
+          key={`${marker.categorySlug}-${index}-${marker.lat}`}
+          id={getOptionId(listboxId, index)}
+          role="option"
+          aria-selected={index === activeIndex}
+          onClick={() => onSelect(marker)}
+          className="cursor-pointer p-2 rounded text-sm hover:bg-[hsl(var(--accent))] aria-selected:bg-[hsl(var(--accent))] aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-[hsl(var(--ring))]"
+        >
+          {marker.title || 'Untitled Marker'}
+          <span className="text-xs text-[hsl(var(--muted-foreground))] ml-1">({marker.popup.split('<br>')[0]})</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
