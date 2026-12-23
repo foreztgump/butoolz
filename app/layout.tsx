@@ -9,10 +9,12 @@ import Header from "@/components/header"
 import Footer from "@/components/footer"
 import { Toaster } from "@/components/ui/sonner"
 import CookieConsentBanner from "@/components/cookie-consent"
+import { SITE_URL } from "@/lib/site"
 
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "BuTools - Bless Unleashed PC Helper",
   description: "Tools and calculators for Bless Unleashed PC",
 }

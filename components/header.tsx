@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ModeToggle } from "@/components/mode-toggle"
-import { Menu, X, Calculator, FileText, Sparkles, Clock, Puzzle, Heart, Map } from "lucide-react"
+import { Menu, X, Calculator, Sparkles, Clock, Puzzle, Heart, Map } from "lucide-react"
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -49,26 +49,6 @@ export default function Header() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Info Dropdown */} 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="cursor-pointer">
-                <FileText className="h-4 w-4 mr-1.5" />
-                Info
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="center">
-              <DropdownMenuItem asChild>
-                <Link href="/skill_level_progression">Skill Level Progression</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="#" className="text-muted-foreground">
-                  Useful Recipes
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          
           {/* Direct Links */} 
           <Button variant="ghost" size="sm" asChild>
             <Link href="/runes_dreaming">
@@ -108,7 +88,14 @@ export default function Header() {
         </div>
 
         {/* Mobile menu button */} 
-        <Button variant="ghost" size="icon" className="md:hidden ml-auto" onClick={() => setIsMenuOpen(!isMenuOpen)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden ml-auto"
+          aria-label="Toggle navigation menu"
+          aria-expanded={isMenuOpen}
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+        >
           {isMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </Button>
 
@@ -129,21 +116,6 @@ export default function Header() {
                 <Link href="/baseatkcal">
                   <Calculator className="h-4 w-4 mr-1.5" />
                   Base Attack
-                </Link>
-              </Button>
-
-              {/* Info Section */}
-              <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">Info</div>
-              <Button variant="ghost" size="sm" asChild className="w-full justify-start pl-6">
-                <Link href="/skill_level_progression">
-                  <FileText className="h-4 w-4 mr-1.5" />
-                  Skill Level Progression
-                </Link>
-              </Button>
-              <Button variant="ghost" size="sm" asChild className="w-full justify-start pl-6 text-muted-foreground">
-                <Link href="#">
-                  <FileText className="h-4 w-4 mr-1.5" />
-                  Useful Recipes
                 </Link>
               </Button>
 
