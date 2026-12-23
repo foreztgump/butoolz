@@ -4,12 +4,12 @@ import { Inter } from "next/font/google"
 import Script from "next/script"
 import "./globals.css"
 import "leaflet/dist/leaflet.css"
+import { SITE_URL } from "@/lib/site"
 import { ThemeProvider } from "@/components/theme-provider"
 import Header from "@/components/header"
 import Footer from "@/components/footer"
 import { Toaster } from "@/components/ui/sonner"
 import CookieConsentBanner from "@/components/cookie-consent"
-import { SITE_URL } from "@/lib/site"
 
 const inter = Inter({ subsets: ["latin"] })
 
