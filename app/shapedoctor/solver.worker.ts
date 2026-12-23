@@ -8,7 +8,6 @@ import { precomputeShapeData, searchMaximalBranch } from './solver.maximal';
 import { 
   // Core Types
   PotentialShape,
-  ShapeData,
   ShapeDataMap, 
   SolutionRecord, 
   // Parallel Task Communication Types
