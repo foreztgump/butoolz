@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t butoolz .
+      - name: Every page answers from the image
+        run: |
+          docker run -d --name butoolz -e PORT=4001 -p 4001:4001 butoolz
+          curl -sf --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:4001/
+          for path in map timers shapedoctor gearscore_cal baseatkcal runes_dreaming donate api/supporters workers/solver.worker.js; do
+            curl -sSf --max-time 20 -o /dev/null "http://localhost:4001/$path"
+            echo "ok /$path"
+          done
+          # The deploy check looks for this file, so the image has to serve it.
+          curl -sSf -o /dev/null "http://localhost:4001/_next/static/$(node scripts/sourceHash.mjs)/_buildManifest.js"
+      - if: failure()
+        run: docker logs butoolz
