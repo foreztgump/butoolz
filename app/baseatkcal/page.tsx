@@ -28,10 +28,13 @@ import {
   ShieldCheck,
   Crosshair,
 } from "lucide-react"
+import { BASE_CRIT_MULTIPLIER, calculateAverageDamageOutput, calculateFinalDamage } from "./damage"
 
 const VIOLET_ACCENT = "text-violet-600"
 const VIOLET_ICON = "text-violet-500"
 const VIOLET_BADGE = "bg-violet-100 text-violet-800 border-violet-300"
+const EMPTY_VALUE = "—"
+const TARGET_NEEDED_MESSAGE = "Enter target defense and level"
 
 // Define interface for the change object
 interface ChangeInfo {
@@ -138,11 +141,15 @@ const StatInput: React.FC<StatInputProps> = ({
 // Define props interface for ResultDisplay
 interface ResultDisplayProps {
   label: string
-  value: number
+  value: number | null
   change?: ChangeInfo | null
   highlight?: boolean
   icon?: React.ReactNode
 }
+
+// A blank target has no final damage, and no mitigation to show either.
+const mitigationPercent = ({ mitigationFactor, finalDamage }: { mitigationFactor: number; finalDamage: number | null }) =>
+  finalDamage === null ? null : mitigationFactor * 100
 
 // Result Display Component
 const ResultDisplay: React.FC<ResultDisplayProps> = ({
@@ -158,7 +165,7 @@ const ResultDisplay: React.FC<ResultDisplayProps> = ({
       {label}
     </div>
     <div className="flex items-center gap-2 text-sm font-medium">
-      <span className={highlight ? VIOLET_ACCENT : ""}>{value.toFixed(2)}</span>
+      <span className={highlight ? VIOLET_ACCENT : ""}>{value === null ? EMPTY_VALUE : value.toFixed(2)}</span>
       {change && (
         <span
           className={`flex items-center text-xs ${
@@ -244,7 +251,7 @@ export default function BaseAttackCalculator() {
       totalAttack: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
     // Equipment A results
     equipmentA: {
@@ -255,7 +262,7 @@ export default function BaseAttackCalculator() {
       defPen: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
     // Equipment B results
     equipmentB: {
@@ -266,7 +273,7 @@ export default function BaseAttackCalculator() {
       defPen: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
     // Buff results (applied to BASE stats for now)
     buffs: {
@@ -280,7 +287,7 @@ export default function BaseAttackCalculator() {
       defPen: 0,
       avgDamageOutput: 0,
       mitigationFactor: 0,
-      finalDamage: 0,
+      finalDamage: null as number | null,
     },
   })
 
@@ -354,27 +361,12 @@ export default function BaseAttackCalculator() {
   }
 
   // --- Calculation Logic ---
-  const BASE_CRIT_MULTIPLIER = 1.5 // Assume 150% base crit damage (Adjust if known)
-
   // 1. Calculate Total Attack
   const calculateTotalAttack = useCallback((baseAtk: number, atkBonusPct: number, flatAtkBonus: number = 0, pctAtkBonus: number = 0): number => {
     // Apply percentage bonuses first, then flat bonus
     const totalPctBonus = (safeParseFloat(atkBonusPct) + safeParseFloat(pctAtkBonus)) / 100
     return (safeParseFloat(baseAtk) * (1 + totalPctBonus)) + safeParseFloat(flatAtkBonus)
   }, []);
-
-  // 2. Calculate Average Damage Output (Pre-Mitigation)
-  const calculateAverageDamageOutput = useCallback((totalAttack: number, critRate: number, critDmgBonus: number, allDmg: number): number => {
-    const cr = safeParseFloat(critRate) / 100
-    const cdBonus = safeParseFloat(critDmgBonus) / 100
-    const ad = safeParseFloat(allDmg) / 100
-
-    const nonCritDamage = totalAttack * (1 - cr)
-    const critDamage = totalAttack * (BASE_CRIT_MULTIPLIER + cdBonus) * cr // Add bonus CD to base multiplier
-    const totalAverageDamage = (nonCritDamage + critDamage) * (1 + ad)
-
-    return totalAverageDamage
-  }, [BASE_CRIT_MULTIPLIER]);
 
   // 4. Calculate Mitigation Factor
   const calculateMitigationFactor = useCallback((targetDef: number, targetLvl: number, attackerDefPen: number): number => {
@@ -390,11 +382,6 @@ export default function BaseAttackCalculator() {
     const mitigation = effectiveDefense / (effectiveDefense + (tLvl * 50)) // Level scaling factor (50 is arbitrary, adjust!)
 
     return Math.min(1, Math.max(0, mitigation)) // Clamp between 0% and 100% reduction
-  }, []);
-
-  // 5. Calculate Final Damage (Post-Mitigation)
-  const calculateFinalDamage = useCallback((avgDamageOutput: number, mitigationFactor: number): number => {
-    return safeParseFloat(avgDamageOutput) * (1 - safeParseFloat(mitigationFactor))
   }, []);
 
   // 3. Apply Buffs (returns calculated stats with buffs)
@@ -416,7 +403,7 @@ export default function BaseAttackCalculator() {
     defPen: number; 
     avgDamageOutput: number; 
     mitigationFactor: number; 
-    finalDamage: number; 
+    finalDamage: number | null; 
   } => {
     let atkBuff = 0
     let crBuff = 0
@@ -446,9 +433,9 @@ export default function BaseAttackCalculator() {
     const buffedDefPen = currentStats.def_pen
 
     const buffedTotalAttack = calculateTotalAttack(currentStats.base_atk, buffedAtkBonus)
-    const buffedAvgDamage = calculateAverageDamageOutput(buffedTotalAttack, buffedCritRate, buffedCritDamage, buffedAllDamage);
+    const buffedAvgDamage = calculateAverageDamageOutput({ totalAttack: buffedTotalAttack, critRate: buffedCritRate, critDmgBonus: buffedCritDamage, allDmg: buffedAllDamage });
     const buffedMitigation = calculateMitigationFactor(safeParseFloat(targetStats.defense), safeParseFloat(targetStats.level), buffedDefPen);
-    const buffedFinalDamage = calculateFinalDamage(buffedAvgDamage, buffedMitigation);
+    const buffedFinalDamage = calculateFinalDamage(buffedAvgDamage, buffedMitigation, targetStats);
 
     return {
       atkBonus: atkBuff,
@@ -463,7 +450,7 @@ export default function BaseAttackCalculator() {
       mitigationFactor: buffedMitigation,
       finalDamage: buffedFinalDamage,
     }
-  }, [buffs, targetStats, calculateTotalAttack, calculateAverageDamageOutput, calculateMitigationFactor, calculateFinalDamage]);
+  }, [buffs, targetStats, calculateTotalAttack, calculateMitigationFactor]);
 
   // Effect to recalculate whenever inputs change, including validation
   useEffect(() => {
@@ -489,11 +476,12 @@ export default function BaseAttackCalculator() {
 
     // If there are errors, reset results and stop calculation
     if (Object.values(validationErrors).some(isError => isError)) {
+    const invalidFinalDamage = calculateFinalDamage(0, 0, targetStats);
     setResults({
-        base: { totalAttack: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
-        equipmentA: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
-        equipmentB: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
-        buffs: { atkBonus: 0, crBonus: 0, cdBonus: 0, totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: 0 },
+        base: { totalAttack: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
+        equipmentA: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
+        equipmentB: { totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
+        buffs: { atkBonus: 0, crBonus: 0, cdBonus: 0, totalAttack: 0, critRate: 0, critDamage: 0, allDamage: 0, defPen: 0, avgDamageOutput: 0, mitigationFactor: 0, finalDamage: invalidFinalDamage },
       });
       return; // Stop calculation if inputs are invalid
     }
@@ -531,9 +519,9 @@ export default function BaseAttackCalculator() {
 
     // Calculate Base Stats Results using parsed values
     const baseTotalAttack = calculateTotalAttack(parsedBase.base_atk, parsedBase.atk_bonus);
-    const baseAvgDamage = calculateAverageDamageOutput(baseTotalAttack, parsedBase.crit_rate, parsedBase.crit_dmg, parsedBase.all_dmg);
+    const baseAvgDamage = calculateAverageDamageOutput({ totalAttack: baseTotalAttack, critRate: parsedBase.crit_rate, critDmgBonus: parsedBase.crit_dmg, allDmg: parsedBase.all_dmg });
     const baseMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, parsedBase.def_pen);
-    const baseFinalDamage = calculateFinalDamage(baseAvgDamage, baseMitigation);
+    const baseFinalDamage = calculateFinalDamage(baseAvgDamage, baseMitigation, targetStats);
 
     // Calculate Equipment A Results using parsed values
     const eqATotalAttack = calculateTotalAttack(parsedBase.base_atk, parsedBase.atk_bonus, parsedEquipA.plus_atk_1, parsedEquipA.plus_atk_pct_1);
@@ -541,9 +529,9 @@ export default function BaseAttackCalculator() {
     const eqACritDamage = parsedBase.crit_dmg + parsedEquipA.plus_cd_1; // Bonus
     const eqAAllDamage = parsedBase.all_dmg + parsedEquipA.plus_all_dmg_1;
     const eqADefPen = parsedBase.def_pen + parsedEquipA.plus_def_pen_1;
-    const eqAAvgDamage = calculateAverageDamageOutput(eqATotalAttack, eqACritRate, eqACritDamage, eqAAllDamage);
+    const eqAAvgDamage = calculateAverageDamageOutput({ totalAttack: eqATotalAttack, critRate: eqACritRate, critDmgBonus: eqACritDamage, allDmg: eqAAllDamage });
     const eqAMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, eqADefPen);
-    const eqAFinalDamage = calculateFinalDamage(eqAAvgDamage, eqAMitigation);
+    const eqAFinalDamage = calculateFinalDamage(eqAAvgDamage, eqAMitigation, targetStats);
 
     // Calculate Equipment B Results using parsed values
     const eqBTotalAttack = calculateTotalAttack(parsedBase.base_atk, parsedBase.atk_bonus, parsedEquipB.plus_atk_2, parsedEquipB.plus_atk_pct_2);
@@ -551,16 +539,16 @@ export default function BaseAttackCalculator() {
     const eqBCritDamage = parsedBase.crit_dmg + parsedEquipB.plus_cd_2; // Bonus
     const eqBAllDamage = parsedBase.all_dmg + parsedEquipB.plus_all_dmg_2;
     const eqBDefPen = parsedBase.def_pen + parsedEquipB.plus_def_pen_2;
-    const eqBAvgDamage = calculateAverageDamageOutput(eqBTotalAttack, eqBCritRate, eqBCritDamage, eqBAllDamage);
+    const eqBAvgDamage = calculateAverageDamageOutput({ totalAttack: eqBTotalAttack, critRate: eqBCritRate, critDmgBonus: eqBCritDamage, allDmg: eqBAllDamage });
     const eqBMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, eqBDefPen);
-    const eqBFinalDamage = calculateFinalDamage(eqBAvgDamage, eqBMitigation);
+    const eqBFinalDamage = calculateFinalDamage(eqBAvgDamage, eqBMitigation, targetStats);
 
     // Calculate Buff Results (Applied to Base Stats) using parsed values
     // Need to pass parsed base stats to applyBuffs if it uses them internally (assuming it does)
     const buffedStats = applyBuffs(parsedBase); // Pass parsed base stats
-    const buffAvgDamage = calculateAverageDamageOutput(buffedStats.totalAttack, buffedStats.critRate, buffedStats.critDamage, buffedStats.allDamage);
+    const buffAvgDamage = calculateAverageDamageOutput({ totalAttack: buffedStats.totalAttack, critRate: buffedStats.critRate, critDmgBonus: buffedStats.critDamage, allDmg: buffedStats.allDamage });
     const buffMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, buffedStats.defPen);
-    const buffFinalDamage = calculateFinalDamage(buffAvgDamage, buffMitigation);
+    const buffFinalDamage = calculateFinalDamage(buffAvgDamage, buffMitigation, targetStats);
 
     setResults({
       base: {
@@ -603,10 +591,12 @@ export default function BaseAttackCalculator() {
         finalDamage: buffFinalDamage,
       },
     })
-  }, [baseStats, targetStats, equipmentA, equipmentB, buffs, applyBuffs, calculateTotalAttack, calculateAverageDamageOutput, calculateMitigationFactor, calculateFinalDamage]) // Recalculate when any input changes
+  }, [baseStats, targetStats, equipmentA, equipmentB, buffs, applyBuffs, calculateTotalAttack, calculateMitigationFactor]) // Recalculate when any input changes
 
   // Helper to format change percentage/value
-  const formatChange = (newValue: number, baseValue: number): ChangeInfo | null => {
+  const formatChange = (newValue: number | null, baseValue: number | null): ChangeInfo | null => {
+    if (newValue === null || baseValue === null) return null;
+
     const nv = safeParseFloat(newValue); // Ensure numbers
     const bv = safeParseFloat(baseValue);
 
@@ -636,6 +626,8 @@ export default function BaseAttackCalculator() {
     const dmgA = results.equipmentA.finalDamage;
     const dmgB = results.equipmentB.finalDamage;
 
+    if (dmgA === null || dmgB === null) return { winner: "None", text: TARGET_NEEDED_MESSAGE };
+
     // If both results are effectively zero, inputs are likely missing/invalid
     if (Math.abs(dmgA) < 0.01 && Math.abs(dmgB) < 0.01) {
       return { winner: "None", text: "(Enter Stats)" }; // Indicate need for input
@@ -649,7 +641,11 @@ export default function BaseAttackCalculator() {
 
   // Determine if current buffs are beneficial compared to BASE stats
   const areBuffsBeneficial = () => {
-    const diff = results.buffs.finalDamage - results.base.finalDamage
+    const buffed = results.buffs.finalDamage
+    const unbuffed = results.base.finalDamage
+    if (buffed === null || unbuffed === null) return { beneficial: "Unknown", text: TARGET_NEEDED_MESSAGE }
+
+    const diff = buffed - unbuffed
     if (Math.abs(diff) < 0.01) return { beneficial: "Neutral", text: "(No Change)" } // Neutral if very close
     if (diff > 0) return { beneficial: "Yes", text: "(Buffs Help)" }
     return { beneficial: "No", text: "(Buffs Hurt)" }
@@ -658,6 +654,8 @@ export default function BaseAttackCalculator() {
   // Determine the best setup (Base vs Equip A vs Equip B vs Buffs on Base)
   // Note: This doesn't compare Equip A+Buffs vs Equip B+Buffs yet
   const getBestSetup = () => {
+    if (results.base.finalDamage === null) return TARGET_NEEDED_MESSAGE
+
     const setups = [
       { name: "Base", damage: results.base.finalDamage },
       { name: "Equip A", damage: results.equipmentA.finalDamage },
@@ -665,9 +663,9 @@ export default function BaseAttackCalculator() {
       { name: "Base+Buffs", damage: results.buffs.finalDamage },
     ]
 
-    setups.sort((a, b) => b.damage - a.damage) // Sort descending by damage
+    setups.sort((a, b) => (b.damage ?? 0) - (a.damage ?? 0)) // Sort descending by damage
 
-    if (setups[0].damage <= 0) return "No Damage" // Handle case where all damage is 0 or negative
+    if ((setups[0].damage ?? 0) <= 0) return "No Damage" // Handle case where all damage is 0 or negative
 
     return setups[0].name
   }
@@ -974,7 +972,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.base.totalAttack} icon={<Sword size={14}/>} />
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.base.avgDamageOutput} icon={<Zap size={14}/>}/>
-                  <ResultDisplay label="Target Mitigation" value={results.base.mitigationFactor * 100} icon={<Shield size={14}/>}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.base)} icon={<Shield size={14}/>}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.base.finalDamage} icon={<ShieldCheck size={14}/>} highlight/>
                             </div>
@@ -987,7 +985,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.equipmentA.totalAttack} icon={<Sword size={14}/>} change={formatChange(results.equipmentA.totalAttack, results.base.totalAttack)}/>
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.equipmentA.avgDamageOutput} icon={<Zap size={14}/>} change={formatChange(results.equipmentA.avgDamageOutput, results.base.avgDamageOutput)}/>
-                  <ResultDisplay label="Target Mitigation" value={results.equipmentA.mitigationFactor * 100} icon={<Shield size={14}/>} change={formatChange(results.equipmentA.mitigationFactor*100, results.base.mitigationFactor*100)}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.equipmentA)} icon={<Shield size={14}/>} change={formatChange(mitigationPercent(results.equipmentA), mitigationPercent(results.base))}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.equipmentA.finalDamage} icon={<ShieldCheck size={14}/>} highlight change={formatChange(results.equipmentA.finalDamage, results.base.finalDamage)}/>
                             </div>
@@ -1000,7 +998,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.equipmentB.totalAttack} icon={<Sword size={14}/>} change={formatChange(results.equipmentB.totalAttack, results.base.totalAttack)}/>
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.equipmentB.avgDamageOutput} icon={<Zap size={14}/>} change={formatChange(results.equipmentB.avgDamageOutput, results.base.avgDamageOutput)}/>
-                  <ResultDisplay label="Target Mitigation" value={results.equipmentB.mitigationFactor * 100} icon={<Shield size={14}/>} change={formatChange(results.equipmentB.mitigationFactor*100, results.base.mitigationFactor*100)}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.equipmentB)} icon={<Shield size={14}/>} change={formatChange(mitigationPercent(results.equipmentB), mitigationPercent(results.base))}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.equipmentB.finalDamage} icon={<ShieldCheck size={14}/>} highlight change={formatChange(results.equipmentB.finalDamage, results.base.finalDamage)}/>
                           </div>
@@ -1013,7 +1011,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.buffs.totalAttack} icon={<Sword size={14}/>} change={formatChange(results.buffs.totalAttack, results.base.totalAttack)}/>
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.buffs.avgDamageOutput} icon={<Zap size={14}/>} change={formatChange(results.buffs.avgDamageOutput, results.base.avgDamageOutput)}/>
-                  <ResultDisplay label="Target Mitigation" value={results.buffs.mitigationFactor * 100} icon={<Shield size={14}/>} change={formatChange(results.buffs.mitigationFactor*100, results.base.mitigationFactor*100)}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.buffs)} icon={<Shield size={14}/>} change={formatChange(mitigationPercent(results.buffs), mitigationPercent(results.base))}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.buffs.finalDamage} icon={<ShieldCheck size={14}/>} highlight change={formatChange(results.buffs.finalDamage, results.base.finalDamage)}/>
                           </div>
@@ -1025,7 +1023,7 @@ export default function BaseAttackCalculator() {
                   </CardContent>
             {/* Add horizontal and bottom padding to footer */}
             <CardFooter className="pt-4 px-6 pb-6">
-              <p className="text-xs text-center text-muted-foreground w-full">Best Overall Setup (Final Dmg): <span className="font-bold text-violet-600">{getBestSetup()}</span></p>
+              <p className="text-xs text-center text-muted-foreground w-full">Best Overall Setup (Final Dmg): <span className={`font-bold ${results.base.finalDamage === null ? "text-foreground" : VIOLET_ACCENT}`}>{getBestSetup()}</span></p>
                   </CardFooter>
                 </Card>
 

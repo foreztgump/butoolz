@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/accordion";
 
 // Import the new components
-import ShapeCanvas from "./components/ShapeCanvas";
 import ControlPanel from "./components/ControlPanel";
 import StatusPanel from "./components/StatusPanel";
 import ResultsTabs from "./components/ResultsTabs";

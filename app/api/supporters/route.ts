@@ -12,8 +12,6 @@ interface SupporterRow {
 const DB_PATH = path.resolve(process.cwd(), 'data', 'supporters.db');
 
 export async function GET(_request: Request) {
-  console.log(`API route GET /api/supporters called. DB path: ${DB_PATH}`);
-
   // Check if the database file exists before attempting to connect
   if (!fs.existsSync(DB_PATH)) {
     console.error('Database file not found at:', DB_PATH);
@@ -28,20 +26,15 @@ export async function GET(_request: Request) {
     db = new Database(DB_PATH, { readonly: true, fileMustExist: true });
     db.pragma('journal_mode = WAL'); // Good practice even for readonly
 
-    console.log('Successfully connected to database.');
-
     // Prepare and run the query
     const stmt = db.prepare('SELECT name FROM supporters ORDER BY name ASC'); // Order alphabetically
     const rows = stmt.all() as SupporterRow[];
-
-    console.log(`Found ${rows.length} supporters in the database.`);
 
     // Extract just the names into a simple array
     const names = rows.map((row: SupporterRow) => row.name);
 
     // Close the connection
     db.close();
-    console.log('Database connection closed.');
 
     // Return the list of names
     return NextResponse.json({ names });
@@ -52,7 +45,6 @@ export async function GET(_request: Request) {
     // Ensure the connection is closed in case of error
     if (db && db.open) {
       db.close();
-      console.log('Database connection closed due to error.');
     }
 
     return NextResponse.json({ error: 'Failed to retrieve supporter list.', names: [] }, { status: 500 });

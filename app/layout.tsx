@@ -4,6 +4,7 @@ import { Inter } from "next/font/google"
 import Script from "next/script"
 import "./globals.css"
 import "leaflet/dist/leaflet.css"
+import { SITE_URL } from "@/lib/site"
 import { ThemeProvider } from "@/components/theme-provider"
 import Header from "@/components/header"
 import Footer from "@/components/footer"
@@ -14,6 +15,7 @@ import { CONSENT_BOOTSTRAP_SCRIPT, GA_MEASUREMENT_ID } from "@/lib/consent"
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "BuTools - Bless Unleashed PC Helper",
   description: "Tools and calculators for Bless Unleashed PC",
 }

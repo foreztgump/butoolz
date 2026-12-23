@@ -38,12 +38,10 @@ const timerStateCreator: StateCreator<TimersState> = (set) => ({
             position: { x: initialX, y: initialY },
             size: preset.initialSize || DEFAULT_TIMER_SIZE,
         };
-        console.log(`Adding timer: ${instanceId}`, newTimer);
         return { activeTimers: [...state.activeTimers, newTimer] };
     }),
 
     removeTimer: (instanceId: string) => set((state: TimersState) => {
-        console.log(`Removing timer: ${instanceId}`);
         return {
             activeTimers: state.activeTimers.filter((timer: ActiveTimer) => timer.instanceId !== instanceId),
         };
@@ -51,7 +49,6 @@ const timerStateCreator: StateCreator<TimersState> = (set) => ({
 
     // Updates position, typically called on drag stop
     updateTimerPosition: (instanceId: string, pos: { x: number, y: number }) => set((state: TimersState) => {
-         console.log(`Updating position for ${instanceId}:`, pos);
         return {
             activeTimers: state.activeTimers.map((timer: ActiveTimer) =>
                 timer.instanceId === instanceId ? { ...timer, position: pos } : timer
@@ -61,7 +58,6 @@ const timerStateCreator: StateCreator<TimersState> = (set) => ({
 
     // Updates size, typically called on resize stop
     updateTimerSize: (instanceId: string, size: { width: number, height: number }) => set((state: TimersState) => {
-        console.log(`Updating size for ${instanceId}:`, size);
         return {
             activeTimers: state.activeTimers.map((timer: ActiveTimer) =>
                 timer.instanceId === instanceId ? { ...timer, size: size } : timer
