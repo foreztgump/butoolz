@@ -5,10 +5,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Every entry must reach the Docker build (see .dockerignore), or the hashes differ.
+// Every entry must reach the Docker build unchanged, or the hashes differ. That rules
+// out Dockerfile and .dockerignore, because Coolify can rewrite the Dockerfile.
 const SOURCES = [
   'app', 'components', 'data', 'lib', 'public', 'scripts',
-  'Dockerfile', '.dockerignore', 'package.json', 'package-lock.json',
+  'package.json', 'package-lock.json',
   'next.config.ts', 'postcss.config.mjs', 'tailwind.config.ts', 'worker.webpack.config.js',
   'tsconfig.json', 'tsconfig.worker.json',
 ];
