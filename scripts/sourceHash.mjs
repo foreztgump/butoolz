@@ -6,13 +6,21 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Every entry must reach the Docker build (see .dockerignore), or the hashes differ.
-const SOURCES = ['app', 'components', 'lib', 'package-lock.json', 'next.config.ts', 'worker.webpack.config.js'];
+const SOURCES = [
+  'app', 'components', 'data', 'lib', 'public', 'scripts',
+  'Dockerfile', '.dockerignore', 'package.json', 'package-lock.json',
+  'next.config.ts', 'postcss.config.mjs', 'tailwind.config.ts', 'worker.webpack.config.js',
+  'tsconfig.json', 'tsconfig.worker.json',
+];
+// The build writes this folder, so a clean checkout does not have it.
+const GENERATED = join('public', 'workers');
 const HASH_LENGTH = 20;
 
-const listFiles = (path) =>
-  statSync(path).isDirectory()
-    ? readdirSync(path).sort().flatMap((name) => listFiles(join(path, name)))
-    : [path];
+function listFiles(path) {
+  if (path === GENERATED) return [];
+  if (!statSync(path).isDirectory()) return [path];
+  return readdirSync(path).sort().flatMap((name) => listFiles(join(path, name)));
+}
 
 export function sourceHash() {
   const hash = createHash('sha256');

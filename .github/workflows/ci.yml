@@ -37,7 +37,8 @@ jobs:
           docker run -d --name butoolz -e PORT=4001 -p 4001:4001 butoolz
           curl -sf --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:4001/
           for path in map timers shapedoctor gearscore_cal baseatkcal runes_dreaming donate api/supporters workers/solver.worker.js; do
-            curl -sSf -o /dev/null "http://localhost:4001/$path" && echo "ok /$path"
+            curl -sSf --max-time 20 -o /dev/null "http://localhost:4001/$path"
+            echo "ok /$path"
           done
           # The deploy check looks for this file, so the image has to serve it.
           curl -sSf -o /dev/null "http://localhost:4001/_next/static/$(node scripts/sourceHash.mjs)/_buildManifest.js"

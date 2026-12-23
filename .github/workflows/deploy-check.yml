@@ -16,14 +16,14 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Wait for butools.xyz to serve this commit
         run: |
           build_id=$(node scripts/sourceHash.mjs)
           for attempt in $(seq 60); do
-            if curl -sf -o /dev/null "https://butools.xyz/_next/static/$build_id/_buildManifest.js"; then
+            if curl -sf --max-time 5 -o /dev/null "https://butools.xyz/_next/static/$build_id/_buildManifest.js"; then
               echo "Live after $attempt checks: build $build_id"
               exit 0
             fi
