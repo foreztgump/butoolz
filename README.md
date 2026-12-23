@@ -63,7 +63,7 @@ docker build -t butoolz .
 docker run -p 4001:4001 -e BMC_ACCESS_TOKEN=xxx -e PORT=4001 butoolz
 ```
 
-Coolify deploys every merge to `main`. The Deploy check workflow then waits up to 20 minutes for the site to serve that commit, and fails if it does not. It recognises the commit by the build ID, a hash of the source from `scripts/sourceHash.mjs`.
+Coolify deploys every merge to `main`. The Deploy check workflow then waits up to 20 minutes for the site to serve that commit, and fails if it does not. It recognises the commit by the build ID, a hash of the source from `scripts/sourceHash.mjs`. The hash leaves out `Dockerfile` and `.dockerignore`, so after a merge that changes only those, check the deployment in Coolify yourself.
 
 The Dockerfile produces a standalone Next.js server (`node server.js`). Coolify injects `PORT=4001` at runtime.
 
