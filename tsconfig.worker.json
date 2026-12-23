@@ -20,6 +20,7 @@
     "app/shapedoctor/bitmaskUtils.ts",
     "app/shapedoctor/shapedoctor.config.ts",
     "app/shapedoctor/solver.dlx.ts",
+    "app/shapedoctor/solver.maximal.ts",
     "app/shapedoctor/types.ts"
   ],
   "exclude": ["node_modules"]

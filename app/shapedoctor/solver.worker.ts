@@ -3,31 +3,16 @@
 import * as workerpool from 'workerpool';
 // @ts-ignore - Ignore missing types for mathjs if not critical
 import { combinations as mathCombinations } from 'mathjs';
-import {
-  shapeStringToBitmask,
-  translateShapeBitmask,
-  bitmaskToTileIds,
-  countSetBits,
-  getCanonicalShape,
-  isValidPlacement,
-  placeShape,
-  removeShape,
-  isGridFull,
-  findLowestSetBitIndex,
-} from './bitmaskUtils';
-import { HEX_GRID_COORDS, ADJACENT_LIST, TOTAL_TILES } from './shapedoctor.config';
 import { findExactKTilingSolutions } from './solver.dlx';
+import { precomputeShapeData, searchMaximalBranch } from './solver.maximal';
 import { 
   // Core Types
   PotentialShape,
-  ShapeData,
   ShapeDataMap, 
-  PlacementRecord, 
   SolutionRecord, 
   // Parallel Task Communication Types
   SolverTaskContext,
   DLXBatchPayload,
-  BacktrackingBranchPayload,
   WorkerTaskPayload,
   WorkerMessageType,
   WorkerParallelResultMessage,
@@ -79,99 +64,11 @@ function* combinations<T>(arr: T[], k: number): Generator<T[]> {
     }
 }
 
-const FULL_GRID_MASK = (1n << BigInt(TOTAL_TILES)) - 1n; // Mask for a full grid
-
 // State variable to store precomputed data for each shape (Now managed by context)
 // let allShapeData: ShapeDataMap = new Map(); // Remove global state
 
-// Define the type for HEX_GRID_COORDS elements
-interface HexCoord { id: number; q: number; r: number; s?: number; }
-
-// --- Precomputation Function (Now internal, called by initializeSolverContext) ---
-const precomputeAllShapeDataInternal = (
-  potentials: PotentialShape[], // Use PotentialShape from types.ts
-  lockedTilesMask: bigint | string
-): Map<string, ShapeData> => {
-  // console.log("[Worker Precompute] Starting precomputation (Single Orientation, All Translations)...");
-  const computationStartTime = Date.now();
-  const computedData: Map<string, ShapeData> = new Map();
-
-  const lockedTilesMaskBigint = typeof lockedTilesMask === 'string' ? BigInt(lockedTilesMask) : lockedTilesMask;
-
-  const coordsMap = new Map<number, { q: number; r: number }>();
-  HEX_GRID_COORDS.forEach((coord, index) => {
-    coordsMap.set(index, { q: coord.q, r: coord.r });
-  });
-
-  potentials.forEach((potential: PotentialShape) => { // Use PotentialShape
-    const shapeId = potential.id; // This is the unique ID like shapeA::11001010...
-    const canonicalForm = potential.canonicalForm; // This is the canonical string '11001010...'
-    const baseShapeMask = potential.bitmask; // Use the bitmask directly
-
-    try {
-      if (!computedData.has(canonicalForm)) { // Compute only once per canonical form
-        // console.log(`[Worker Precompute] Computing for canonical form: ${canonicalForm}`);
-        if (baseShapeMask === 0n) {
-          console.warn(`[Worker Precompute] Skipping shape with empty mask (from ${shapeId})`);
-          computedData.set(canonicalForm, { id: canonicalForm, canonicalBitmask: 0n, validPlacements: [] });
-          return;
-        }
-
-        const initialTileCount = countSetBits(baseShapeMask);
-        if (initialTileCount !== 4) {
-          console.warn(`[Worker Precompute] Skipping shape ${canonicalForm} because initial mask has ${initialTileCount} tiles, not 4.`);
-          computedData.set(canonicalForm, { id: canonicalForm, canonicalBitmask: baseShapeMask, validPlacements: [] });
-          return; // Skip this shape
-        }
-
-        const validPlacements: bigint[] = []; // Store as array
-        const sourceTileIndex = findLowestSetBitIndex(baseShapeMask);
-        if (sourceTileIndex === -1) {
-          console.warn(`[Worker Precompute] Could not find anchor for non-empty shape ${canonicalForm}. Skipping.`);
-          computedData.set(canonicalForm, { id: canonicalForm, canonicalBitmask: baseShapeMask, validPlacements: [] });
-          return;
-        }
-        const sourceCoords = coordsMap.get(sourceTileIndex);
-        if (!sourceCoords) {
-          console.error(`[Worker Precompute] Could not find coordinates for source index ${sourceTileIndex} of shape ${canonicalForm}. Check HEX_GRID_COORDS structure/order. Skipping.`);
-          computedData.set(canonicalForm, { id: canonicalForm, canonicalBitmask: baseShapeMask, validPlacements: [] });
-          return;
-        }
-        const { q: sourceQ, r: sourceR } = sourceCoords;
-
-        for (let targetTileIndex = 0; targetTileIndex < TOTAL_TILES; targetTileIndex++) {
-          const targetCoords = coordsMap.get(targetTileIndex);
-          if (!targetCoords) {
-            console.error(`[Worker Precompute] Missing coordinates for target index ${targetTileIndex}. Skipping translation.`);
-            continue;
-          }
-          const { q: targetQ, r: targetR } = targetCoords;
-          const deltaQ = targetQ - sourceQ;
-          const deltaR = targetR - sourceR;
-          const translatedMask = translateShapeBitmask(baseShapeMask, deltaQ, deltaR);
-
-          if (translatedMask !== 0n && (translatedMask & lockedTilesMaskBigint) === 0n) {
-            const translatedTileCount = countSetBits(translatedMask);
-            if (translatedTileCount === 4) {
-              validPlacements.push(translatedMask);
-            }
-          }
-        }
-        computedData.set(canonicalForm, { id: canonicalForm, canonicalBitmask: baseShapeMask, validPlacements });
-      } else {
-        // console.log(`[Worker Precompute] Canonical form ${canonicalForm} already computed.`);
-      }
-
-    } catch (e) {
-      console.error(`[Worker Precompute] Error precomputing shape ${canonicalForm} (from ${shapeId}):`, e);
-      computedData.set(canonicalForm, { id: canonicalForm, canonicalBitmask: baseShapeMask, validPlacements: [] });
-    }
-  });
-
-  const computationEndTime = Date.now();
-  // console.log(`[Worker Precompute] Precomputation finished in ${computationEndTime - computationStartTime}ms. Computed data for ${computedData.size} canonical shapes.`);
-  return computedData;
-};
+// ponytail: workerpool defines no isCancelled, so this is false today. Real Cancel is a follow-up.
+const isTaskCancelled = () => Boolean((workerpool as any).isCancelled?.());
 
 // --- NEW Exported Function: Initialize Context ---
 const initializeSolverContext = async (
@@ -181,7 +78,7 @@ const initializeSolverContext = async (
   // console.log("[Worker Initialize] Received initialization request.");
   try {
     const lockedTilesMask = BigInt(lockedTilesMaskStr);
-    const shapeDataMap = precomputeAllShapeDataInternal(potentials, lockedTilesMask);
+    const shapeDataMap = precomputeShapeData(potentials, lockedTilesMask);
     // We return the map directly; the workerpool promise handles the async nature.
     // console.log("[Worker Initialize] Context initialized successfully.");
     return shapeDataMap;
@@ -300,167 +197,6 @@ const solveExactTilingCombination = (
     }
 };
 
-// Internal function for Backtracking (structure remains, needs adaptation for parallel start)
-// This function will need significant changes to accept a starting point/
-// branch and return the best result *for that branch only*.
-const solveBacktrackingBranch = async (
-  payload: BacktrackingBranchPayload, // Accepts the specific payload for this branch
-  partitionIndexToSkip?: number // <-- Add parameter
-): Promise<SolutionRecord[] | null> => {
-  const { context, startPlacements, startPotentialIndex } = payload; // Destructure payload
-  const { shapeDataMap, initialGridState, lockedTilesMask, potentials } = context;
-  // Note: initialGridState from context might be ignored if startPlacements are provided, or used as base
-  
-  // console.log(`[Worker solveBacktrackingBranch] Started. startPotentialIndex: ${startPotentialIndex ?? 'N/A'}, startPlacements count: ${startPlacements.length}`); // <-- Comment out
-
-  // --- Initialize State from Payload --- 
-  let currentMaxK = 0;
-  let bestSolutions: SolutionRecord[] = [];
-  let rawSolutionCountAtMaxK = 0;
-  const RAW_SOLUTION_LIMIT = 30000;
-  let iterations = 0;
-
-  // Initialize grid state and placed shapes based on startPlacements
-  let startingGridState = initialGridState; // Start with base grid (usually 0n)
-  const initialPlacedShapes: PlacementRecord[] = [];
-  
-  for (const placement of startPlacements) {
-      // Assume startPlacements are valid and don't overlap each other (dispatcher ensures this)
-      startingGridState |= placement.placementMask; // Apply placement mask
-      initialPlacedShapes.push({ ...placement }); // Copy placement record
-  }
-  // console.log(`[Worker solveBacktrackingBranch] Initialized gridState: ${startingGridState.toString(16)}, placedShapes: ${initialPlacedShapes.length}`); // <-- Comment out
-
-  // Determine the index of the potential to start the search from
-  const actualStartPotentialIndex = startPotentialIndex ?? 0; // Default to 0 if not provided
-
-  // --- Backtracking Recursive Function (Largely Unchanged Internally) --- 
-  const backtrack = (potentialIndex: number, currentGridState: bigint, placedShapes: PlacementRecord[]) => {
-    
-    // --- Cancellation Check --- 
-    if ((workerpool as any).isCancelled && (workerpool as any).isCancelled()) {
-        // console.log("[Worker Backtrack] Cancellation detected.");
-        return; // Stop exploration if cancelled
-    }
-    // ------------------------
-
-    iterations++;
-
-    // Periodically emit progress update (consider making interval dynamic or based on branch size)
-    if (iterations % 50000 === 0) { // Re-enable progress emit for debugging
-        // try { // <-- REMOVE this entire try-catch block
-        //     (workerpool.workerEmit as (msg: WorkerBacktrackingProgressMessage) => void)({
-        //         type: 'BACKTRACKING_PROGRESS',
-        //         payload: {
-        //             iterations: iterations,
-        //             currentMaxK: currentMaxK
-        //         }
-        //     });
-        // } catch (e) {
-        //     console.error("[Worker Backtrack] Error emitting progress:", e);
-        // }
-    }
-
-    // --- Base Case ---
-    if (potentialIndex >= potentials.length) {
-      const currentK = placedShapes.length;
-      if (currentK > currentMaxK) { // Use currentMaxK scoped to this branch
-        currentMaxK = currentK;
-        const newBestSolution: SolutionRecord = {
-          gridState: currentGridState,
-          placements: [...placedShapes],
-          maxShapes: currentMaxK
-        };
-        bestSolutions = [newBestSolution];
-        rawSolutionCountAtMaxK = 1;
-      } else if (currentK === currentMaxK && currentMaxK > 0) {
-         if (rawSolutionCountAtMaxK < RAW_SOLUTION_LIMIT) {
-             const tiedSolution: SolutionRecord = {
-                 gridState: currentGridState,
-                 placements: [...placedShapes],
-                 maxShapes: currentMaxK
-             };
-             bestSolutions.push(tiedSolution);
-             rawSolutionCountAtMaxK++;
-         } else if (rawSolutionCountAtMaxK === RAW_SOLUTION_LIMIT) {
-             rawSolutionCountAtMaxK++;
-         }
-      }
-      return; // End this recursive path
-    }
-
-    // --- Recursive Step --- //
-    const currentPotential = potentials[potentialIndex];
-    if (!currentPotential) {
-        console.error(`[Worker Backtrack] Error: potentialIndex ${potentialIndex} out of bounds.`);
-        return;
-    }
-
-    const canonicalData = shapeDataMap.get(currentPotential.canonicalForm);
-    const validPlacements = canonicalData?.validPlacements ?? [];
-
-    // --- Option 1: Try placing the current potential ---
-    for (const placementMask of validPlacements) {
-      if ((currentGridState & placementMask) === 0n) {
-        placedShapes.push({ shapeId: currentPotential.id, placementMask });
-        backtrack(potentialIndex + 1, currentGridState | placementMask, placedShapes);
-        placedShapes.pop();
-      }
-    }
-
-    // --- Option 2: Skip the current potential --- 
-    // --- MODIFIED: Check partitionIndexToSkip --- 
-    if (potentialIndex !== partitionIndexToSkip) { 
-         backtrack(potentialIndex + 1, currentGridState, placedShapes);
-    } else {
-        // If this is the partition index, don't explore the 'skip' branch here,
-        // because a dedicated task was already dispatched for that.
-        // console.log(`[Worker Backtrack] Skipped recursive call for partition index ${potentialIndex}`);
-    }
-    // --- END MODIFICATION ---
-
-  };
-
-  // --- Start the Search for this Branch --- 
-  // console.log(`[Worker solveBacktrackingBranch] Starting search from index ${actualStartPotentialIndex}`); // <-- Comment out
-  
-  // Heuristic: Sorting might still be beneficial globally, 
-  // but applying it *within* each branch might be complex/less effective.
-  // The dispatcher in page.tsx could potentially pass sorted potentials.
-  // For now, we use the order provided in context.potentials.
-
-  // Start the search using the INITIALIZED state for this branch
-  backtrack(actualStartPotentialIndex, startingGridState, initialPlacedShapes); 
-
-  // console.log(`[Worker solveBacktrackingBranch] Branch search finished. Max k for branch: ${currentMaxK}. Found ${bestSolutions.length} raw solutions.`); // Keep commented
-
-  // --- Filter and Return Results for this Branch --- //
-  let filteredSolutions: SolutionRecord[] = [];
-  if (bestSolutions.length > 0) {
-      const uniqueGridStates = new Set<bigint>();
-      for (const solution of bestSolutions) {
-          if (!uniqueGridStates.has(solution.gridState)) {
-              uniqueGridStates.add(solution.gridState);
-              filteredSolutions.push(solution);
-              // Limit is applied AFTER aggregation in the main thread now
-              // if (filteredSolutions.length >= 500) break;
-          }
-      }
-  }
-
-  // Return the array of unique solutions found *within this branch*
-  const result = filteredSolutions.length > 0 ? filteredSolutions : null;
-  // console.log(`[Worker solveBacktrackingBranch] Returning ${filteredSolutions.length} unique solutions for k=${currentMaxK} from this branch.`);
-  // Log the actual result being returned
-  // console.log("[Worker solveBacktrackingBranch] Actual return value:", JSON.stringify(result, (key, value) => 
-  //     typeof value === 'bigint' ? value.toString() : value // Handle BigInt serialization for logging
-  // , 2));
-
-  // console.log(`[Worker solveBacktrackingBranch] FINISHED branch. Returning ${result ? result.length : 0} solutions.`); // <-- Remove log
-  return result;
-};
-
-
 // --- NEW Main Worker Entry Point for Parallel Tasks ---
 const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedSolutionRecord | SerializedSolutionRecord[] | null> => {
     const taskStartTime = Date.now();
@@ -512,11 +248,7 @@ const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedS
                 break;
 
             case 'BACKTRACKING_BRANCH':
-                // Extract the skip index from the payload data
-                const partitionIndexToSkip = task.data.partitionIndexToSkip;
-                // console.log(`[Worker processParallelTask] Processing BACKTRACKING_BRANCH (partitionIndexToSkip: ${partitionIndexToSkip})...`);
-                // Pass the skip index to the solver function
-                const branchSolutions = await solveBacktrackingBranch(task.data, partitionIndexToSkip); 
+                const branchSolutions = searchMaximalBranch(task.data, isTaskCancelled);
                 // console.log("[Worker processParallelTask] BACKTRACKING_BRANCH finished.");
 
                 // Serialize the entire array of solutions, or keep null if no solutions found
