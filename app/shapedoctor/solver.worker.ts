@@ -206,7 +206,7 @@ const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedS
                 } 
             } as WorkerParallelErrorMessage);
         }
-        finalResult = null; // Return null on error
+        throw error; // A null result would read as "nothing fits here"
     }
     
     // Return the final result (serialized solution(s) or null)

@@ -852,13 +852,17 @@ export default function ShapeDoctor() {
     activeWorkerPromisesRef.current = allPromises; 
 
     let settledCount = 0;
+    let failedCount = 0;
     const totalTasks = allPromises.length;
     setSolverStatusMessage(`Processing 0 / ${totalTasks} backtracking tasks...`); // Initial message
 
     const trackProgress = (doneCount: number, failure?: unknown) => {
       if (!isCurrent()) return;
       settledCount = doneCount;
-      if (failure) console.error("Backtracking task failed:", failure);
+      if (failure) {
+          failedCount++;
+          console.error("Backtracking task failed:", failure);
+      }
       setCompletedBacktrackingTasks(settledCount);
       if (settledCount % 5 === 0 || settledCount === totalTasks) { // Update every 5 or on last task
           setSolverStatusMessage(`Processing ${settledCount} / ${totalTasks} backtracking tasks...`);
@@ -866,7 +870,8 @@ export default function ShapeDoctor() {
     };
 
     try {
-        const collected = await collectMaximalLayouts(allPromises, maximalUpperBound(context), trackProgress);
+        const upperBound = maximalUpperBound(context);
+        const collected = await collectMaximalLayouts(allPromises, upperBound, trackProgress);
         if (!isCurrent()) return;
         // The answer is settled, so the branches still running are stopped the way Cancel stops them.
         if (settledCount < totalTasks) solver.replacePool();
@@ -884,8 +889,11 @@ export default function ShapeDoctor() {
         if (finalUniqueSolutions.length > 0) {
            updateGridStateFromSolution(finalUniqueSolutions[0]); 
            toast.success(`Maximal placement found (${collected.maxShapes} shapes)! Found ${finalUniqueSolutions.length} unique layouts.`);
-        } else {
+        } else if (failedCount === 0) {
            toast.info("Backtracking finished: No placements possible.");
+        }
+        if (failedCount > 0 && collected.maxShapes < upperBound) {
+           toast.warning("Part of the search failed, so more shapes may fit. Solve again to retry.");
         }
 
     } catch (error) { 
