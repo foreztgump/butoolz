@@ -108,6 +108,7 @@ const MapSearch: React.FC<MapSearchProps> = ({
           value={searchTerm}
           onChange={(e) => {
             setSearchTerm(e.target.value)
+            setActiveIndex(NO_ACTIVE_RESULT) // The old results stay until the debounce ends, so Enter must not choose one
             setIsOpen(true)
           }}
           onFocus={() => setIsOpen(true)}
