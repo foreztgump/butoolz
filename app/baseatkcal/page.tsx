@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Crosshair,
 } from "lucide-react"
+import { BASE_CRIT_MULTIPLIER, calculateAverageDamageOutput, calculateFinalDamage } from "./damage"
 
 const VIOLET_ACCENT = "text-violet-600"
 const VIOLET_ICON = "text-violet-500"
@@ -354,27 +355,12 @@ export default function BaseAttackCalculator() {
   }
 
   // --- Calculation Logic ---
-  const BASE_CRIT_MULTIPLIER = 1.5 // Assume 150% base crit damage (Adjust if known)
-
   // 1. Calculate Total Attack
   const calculateTotalAttack = useCallback((baseAtk: number, atkBonusPct: number, flatAtkBonus: number = 0, pctAtkBonus: number = 0): number => {
     // Apply percentage bonuses first, then flat bonus
     const totalPctBonus = (safeParseFloat(atkBonusPct) + safeParseFloat(pctAtkBonus)) / 100
     return (safeParseFloat(baseAtk) * (1 + totalPctBonus)) + safeParseFloat(flatAtkBonus)
   }, []);
-
-  // 2. Calculate Average Damage Output (Pre-Mitigation)
-  const calculateAverageDamageOutput = useCallback((totalAttack: number, critRate: number, critDmgBonus: number, allDmg: number): number => {
-    const cr = safeParseFloat(critRate) / 100
-    const cdBonus = safeParseFloat(critDmgBonus) / 100
-    const ad = safeParseFloat(allDmg) / 100
-
-    const nonCritDamage = totalAttack * (1 - cr)
-    const critDamage = totalAttack * (BASE_CRIT_MULTIPLIER + cdBonus) * cr // Add bonus CD to base multiplier
-    const totalAverageDamage = (nonCritDamage + critDamage) * (1 + ad)
-
-    return totalAverageDamage
-  }, [BASE_CRIT_MULTIPLIER]);
 
   // 4. Calculate Mitigation Factor
   const calculateMitigationFactor = useCallback((targetDef: number, targetLvl: number, attackerDefPen: number): number => {
@@ -390,11 +376,6 @@ export default function BaseAttackCalculator() {
     const mitigation = effectiveDefense / (effectiveDefense + (tLvl * 50)) // Level scaling factor (50 is arbitrary, adjust!)
 
     return Math.min(1, Math.max(0, mitigation)) // Clamp between 0% and 100% reduction
-  }, []);
-
-  // 5. Calculate Final Damage (Post-Mitigation)
-  const calculateFinalDamage = useCallback((avgDamageOutput: number, mitigationFactor: number): number => {
-    return safeParseFloat(avgDamageOutput) * (1 - safeParseFloat(mitigationFactor))
   }, []);
 
   // 3. Apply Buffs (returns calculated stats with buffs)
@@ -446,9 +427,9 @@ export default function BaseAttackCalculator() {
     const buffedDefPen = currentStats.def_pen
 
     const buffedTotalAttack = calculateTotalAttack(currentStats.base_atk, buffedAtkBonus)
-    const buffedAvgDamage = calculateAverageDamageOutput(buffedTotalAttack, buffedCritRate, buffedCritDamage, buffedAllDamage);
+    const buffedAvgDamage = calculateAverageDamageOutput({ totalAttack: buffedTotalAttack, critRate: buffedCritRate, critDmgBonus: buffedCritDamage, allDmg: buffedAllDamage });
     const buffedMitigation = calculateMitigationFactor(safeParseFloat(targetStats.defense), safeParseFloat(targetStats.level), buffedDefPen);
-    const buffedFinalDamage = calculateFinalDamage(buffedAvgDamage, buffedMitigation);
+    const buffedFinalDamage = calculateFinalDamage(buffedAvgDamage, buffedMitigation, targetStats);
 
     return {
       atkBonus: atkBuff,
@@ -463,7 +444,7 @@ export default function BaseAttackCalculator() {
       mitigationFactor: buffedMitigation,
       finalDamage: buffedFinalDamage,
     }
-  }, [buffs, targetStats, calculateTotalAttack, calculateAverageDamageOutput, calculateMitigationFactor, calculateFinalDamage]);
+  }, [buffs, targetStats, calculateTotalAttack, calculateMitigationFactor]);
 
   // Effect to recalculate whenever inputs change, including validation
   useEffect(() => {
@@ -531,9 +512,9 @@ export default function BaseAttackCalculator() {
 
     // Calculate Base Stats Results using parsed values
     const baseTotalAttack = calculateTotalAttack(parsedBase.base_atk, parsedBase.atk_bonus);
-    const baseAvgDamage = calculateAverageDamageOutput(baseTotalAttack, parsedBase.crit_rate, parsedBase.crit_dmg, parsedBase.all_dmg);
+    const baseAvgDamage = calculateAverageDamageOutput({ totalAttack: baseTotalAttack, critRate: parsedBase.crit_rate, critDmgBonus: parsedBase.crit_dmg, allDmg: parsedBase.all_dmg });
     const baseMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, parsedBase.def_pen);
-    const baseFinalDamage = calculateFinalDamage(baseAvgDamage, baseMitigation);
+    const baseFinalDamage = calculateFinalDamage(baseAvgDamage, baseMitigation, targetStats);
 
     // Calculate Equipment A Results using parsed values
     const eqATotalAttack = calculateTotalAttack(parsedBase.base_atk, parsedBase.atk_bonus, parsedEquipA.plus_atk_1, parsedEquipA.plus_atk_pct_1);
@@ -541,9 +522,9 @@ export default function BaseAttackCalculator() {
     const eqACritDamage = parsedBase.crit_dmg + parsedEquipA.plus_cd_1; // Bonus
     const eqAAllDamage = parsedBase.all_dmg + parsedEquipA.plus_all_dmg_1;
     const eqADefPen = parsedBase.def_pen + parsedEquipA.plus_def_pen_1;
-    const eqAAvgDamage = calculateAverageDamageOutput(eqATotalAttack, eqACritRate, eqACritDamage, eqAAllDamage);
+    const eqAAvgDamage = calculateAverageDamageOutput({ totalAttack: eqATotalAttack, critRate: eqACritRate, critDmgBonus: eqACritDamage, allDmg: eqAAllDamage });
     const eqAMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, eqADefPen);
-    const eqAFinalDamage = calculateFinalDamage(eqAAvgDamage, eqAMitigation);
+    const eqAFinalDamage = calculateFinalDamage(eqAAvgDamage, eqAMitigation, targetStats);
 
     // Calculate Equipment B Results using parsed values
     const eqBTotalAttack = calculateTotalAttack(parsedBase.base_atk, parsedBase.atk_bonus, parsedEquipB.plus_atk_2, parsedEquipB.plus_atk_pct_2);
@@ -551,16 +532,16 @@ export default function BaseAttackCalculator() {
     const eqBCritDamage = parsedBase.crit_dmg + parsedEquipB.plus_cd_2; // Bonus
     const eqBAllDamage = parsedBase.all_dmg + parsedEquipB.plus_all_dmg_2;
     const eqBDefPen = parsedBase.def_pen + parsedEquipB.plus_def_pen_2;
-    const eqBAvgDamage = calculateAverageDamageOutput(eqBTotalAttack, eqBCritRate, eqBCritDamage, eqBAllDamage);
+    const eqBAvgDamage = calculateAverageDamageOutput({ totalAttack: eqBTotalAttack, critRate: eqBCritRate, critDmgBonus: eqBCritDamage, allDmg: eqBAllDamage });
     const eqBMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, eqBDefPen);
-    const eqBFinalDamage = calculateFinalDamage(eqBAvgDamage, eqBMitigation);
+    const eqBFinalDamage = calculateFinalDamage(eqBAvgDamage, eqBMitigation, targetStats);
 
     // Calculate Buff Results (Applied to Base Stats) using parsed values
     // Need to pass parsed base stats to applyBuffs if it uses them internally (assuming it does)
     const buffedStats = applyBuffs(parsedBase); // Pass parsed base stats
-    const buffAvgDamage = calculateAverageDamageOutput(buffedStats.totalAttack, buffedStats.critRate, buffedStats.critDamage, buffedStats.allDamage);
+    const buffAvgDamage = calculateAverageDamageOutput({ totalAttack: buffedStats.totalAttack, critRate: buffedStats.critRate, critDmgBonus: buffedStats.critDamage, allDmg: buffedStats.allDamage });
     const buffMitigation = calculateMitigationFactor(parsedTarget.defense, parsedTarget.level, buffedStats.defPen);
-    const buffFinalDamage = calculateFinalDamage(buffAvgDamage, buffMitigation);
+    const buffFinalDamage = calculateFinalDamage(buffAvgDamage, buffMitigation, targetStats);
 
     setResults({
       base: {
@@ -603,7 +584,7 @@ export default function BaseAttackCalculator() {
         finalDamage: buffFinalDamage,
       },
     })
-  }, [baseStats, targetStats, equipmentA, equipmentB, buffs, applyBuffs, calculateTotalAttack, calculateAverageDamageOutput, calculateMitigationFactor, calculateFinalDamage]) // Recalculate when any input changes
+  }, [baseStats, targetStats, equipmentA, equipmentB, buffs, applyBuffs, calculateTotalAttack, calculateMitigationFactor]) // Recalculate when any input changes
 
   // Helper to format change percentage/value
   const formatChange = (newValue: number, baseValue: number): ChangeInfo | null => {
