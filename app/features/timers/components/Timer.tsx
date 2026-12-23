@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ResizableBox, ResizeCallbackData } from 'react-resizable';
 import 'react-resizable/css/styles.css'; // Import default resizable styles
 import {
@@ -15,6 +15,8 @@ import {
   RotateCcw, // Reset icon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { pickCue, COMPLETION_BEEP, COUNTDOWN_BEEP } from '../cues';
+import { TimerAudio } from '../timerAudio';
 import type { AudioMode, TimerPreset } from '../types'; // Import types
 
 // --- Constants ---
@@ -41,128 +43,6 @@ const CRITICAL_BG_COLORS = [
   'rgba(239, 68, 68, 0.3)',
   'rgba(239, 68, 68, 0.7)',
 ];
-
-// --- Web Audio Hook ---
-const useAudio = (audioFiles: Record<string, string>, initialVolume: number) => {
-    const audioContextRef = useRef<AudioContext | null>(null);
-    const gainNodeRef = useRef<GainNode | null>(null);
-    const audioBuffersRef = useRef<Record<string, AudioBuffer>>({});
-    const [isReady, setIsReady] = useState(false); // Track if context and gain are ready
-
-    // Adjust volume (Moved before useEffect that uses it)
-    const setVolume = useCallback((vol: number) => {
-        const ctx = audioContextRef.current;
-        const gain = gainNodeRef.current;
-        if (!ctx || !gain) return;
-        const clampedVol = Math.max(0, Math.min(1, vol));
-        gain.gain.setValueAtTime(clampedVol, ctx.currentTime);
-    }, []);
-
-    // Initialize AudioContext and GainNode
-    useEffect(() => {
-        if (typeof window !== 'undefined' && !audioContextRef.current) {
-            try {
-                // Check for standard AudioContext first, then prefixed version
-                const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-                if (!AudioContextClass) {
-                    throw new Error("Web Audio API not supported");
-                }
-                audioContextRef.current = new AudioContextClass();
-                gainNodeRef.current = audioContextRef.current.createGain();
-                gainNodeRef.current.connect(audioContextRef.current.destination);
-                setVolume(initialVolume); // Set initial volume - Now defined
-                setIsReady(true);
-                console.log("AudioContext and GainNode initialized.");
-
-                // Attempt to resume context if suspended (e.g., due to browser policy)
-                if (audioContextRef.current.state === 'suspended') {
-                    audioContextRef.current.resume().then(() => {
-                        console.log("AudioContext resumed successfully.");
-                    }).catch(e => console.error("Failed to resume AudioContext:", e));
-                }
-            } catch (e) {
-                console.error("Web Audio API is not supported or failed to initialize:", e);
-            }
-        }
-        // Cleanup function to close the context (optional, depends on use case)
-        // return () => {
-        //     audioContextRef.current?.close().catch(e => console.error("Error closing AudioContext:", e));
-        // };
-    }, [initialVolume, setVolume]); // Add initialVolume and setVolume as dependencies
-
-    // Preload audio files
-    useEffect(() => {
-        const context = audioContextRef.current;
-        if (!context || !isReady || Object.keys(audioBuffersRef.current).length === Object.keys(audioFiles).length) {
-             // Don't run if context not ready or files already loaded/loading
-             return;
-        }
-
-        console.log("Starting audio preloading...");
-        const loadAudio = async (alias: string, url: string) => {
-            if (!context || audioBuffersRef.current[alias]) return; // Already loaded or context lost
-            try {
-                console.log(`Fetching: ${alias} from ${url}`);
-                const response = await fetch(url);
-                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-                const arrayBuffer = await response.arrayBuffer();
-                // Use Promise-based decodeAudioData
-                const audioBuffer = await context.decodeAudioData(arrayBuffer);
-                audioBuffersRef.current[alias] = audioBuffer;
-                console.log(`Audio loaded successfully: ${alias}`);
-            } catch (error) {
-                console.error(`Error loading audio ${alias} (${url}):`, error);
-                 // Remove failed entry? Or keep trying? For now, just log.
-            }
-        };
-
-        // Clear existing buffers if audioFiles map changes fundamentally (optional)
-        // audioBuffersRef.current = {};
-
-        Object.entries(audioFiles).forEach(([alias, url]) => {
-            if (!audioBuffersRef.current[alias]) { // Only load if not already loaded
-                 loadAudio(alias, url);
-            }
-        });
-
-    }, [audioFiles, isReady]); // Rerun if audioFiles mapping changes or context becomes ready
-
-    // Play sound by alias
-    const play = useCallback((alias: string) => {
-        const context = audioContextRef.current;
-        const buffer = audioBuffersRef.current[alias];
-        const gainNode = gainNodeRef.current;
-
-        if (context && buffer && gainNode && isReady) {
-            // Resume context if needed (e.g., after user interaction)
-            if (context.state === 'suspended') {
-                context.resume().then(() => {
-                    console.log(`AudioContext resumed for playing ${alias}`);
-                    const source = context.createBufferSource();
-                    source.buffer = buffer;
-                    source.connect(gainNode);
-                    source.start(0);
-                }).catch(e => console.error("Failed to resume AudioContext for playback", e));
-            } else {
-                // Context is running, play directly
-                const source = context.createBufferSource();
-                source.buffer = buffer;
-                source.connect(gainNode);
-                source.start(0);
-            }
-        } else if (!buffer) {
-            console.warn(`Audio buffer not ready or not found for: ${alias}`);
-        } else if (!isReady) {
-            console.warn(`Audio context not ready, cannot play: ${alias}`);
-        }
-    }, [isReady]);
-
-    // Stop function might be needed if sounds are long - complex to implement correctly for specific instances
-    const stop = (alias: string) => { console.warn(`Stop function not implemented for ${alias}`); };
-
-    return { play, stop, setVolume, isReady };
-};
-// --- End Web Audio Hook ---
 
 // --- Draggable Wrapper Component (Internal) ---
 // Define interfaces for DraggableWrapper props and data
@@ -210,7 +90,6 @@ const DraggableWrapper: React.FC<DraggableWrapperProps> = React.memo(({ children
       const role = currentElement.getAttribute('role');
       const isResizeHandle = currentElement.classList.contains('react-resizable-handle');
       if (tagName === 'BUTTON' || tagName === 'INPUT' || tagName === 'A' || role === 'slider' || isResizeHandle) {
-        // console.log('Clicked on interactive/resize element, preventing drag start.');
         isHandleOrInteractive = true;
         break;
       }
@@ -402,7 +281,6 @@ const Timer: React.FC<TimerProps> = React.memo(({
   const startTimeTimestampRef = useRef<number>(0);
   const timeElapsedBeforePauseRef = useRef<number>(0);
   const lastWholeSecondNotifiedRef = useRef<number | null>(null);
-  const soundPlayedForSecondRef = useRef<Set<number>>(new Set());
 
   // --- Audio Setup ---
   const audioFileMap = useMemo(() => {
@@ -415,12 +293,13 @@ const Timer: React.FC<TimerProps> = React.memo(({
               if(alias && !map[alias]) map[alias] = `/audio/${alias}.mp3`;
           });
       }
-       map['beep-short'] = '/audio/beep-short.mp3';
-       map['beep-long'] = '/audio/beep-long.mp3';
+       map[COUNTDOWN_BEEP] = `/audio/${COUNTDOWN_BEEP}.mp3`;
+       map[COMPLETION_BEEP] = `/audio/${COMPLETION_BEEP}.mp3`;
       return map;
   }, [preset]);
 
-  const { play: playSound, setVolume: setAudioVolume, isReady: isAudioReady } = useAudio(audioFileMap, localVolume);
+  const [audio] = useState(() => new TimerAudio());
+  useEffect(() => () => audio.release(), [audio]);
 
   // --- Size Scaling Calculation ---
   const scaleFactor = useMemo(() => {
@@ -448,14 +327,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
    useEffect(() => {
       if (!isRunning) {
           clearIntervalRef();
-          startTimeTimestampRef.current = 0;
           return;
-      }
-
-      if (startTimeTimestampRef.current === 0) {
-          startTimeTimestampRef.current = performance.now();
-          lastWholeSecondNotifiedRef.current = Math.floor(timeLeft);
-          soundPlayedForSecondRef.current.clear();
       }
 
       const tick = () => {
@@ -482,32 +354,8 @@ const Timer: React.FC<TimerProps> = React.memo(({
           const newWholeSecond = Math.floor(Math.max(0, newTimeLeft));
 
           if (prevWholeSecond !== null && prevWholeSecond > newWholeSecond) {
-              if (!soundPlayedForSecondRef.current.has(newWholeSecond)) {
-                  let specificSoundAlias: string | null = null;
-                  const { completionTime, completionSound, warningTime, warningSound, countdownSounds } = preset;
-
-                  if (completionTime !== undefined && newWholeSecond === completionTime && completionSound) {
-                      specificSoundAlias = completionSound;
-                  } else if (warningTime !== undefined && newWholeSecond === warningTime && warningSound) {
-                      specificSoundAlias = warningSound;
-                  } else if (countdownSounds && typeof countdownSounds[newWholeSecond] === 'string') {
-                      specificSoundAlias = countdownSounds[newWholeSecond];
-                  }
-
-                  let soundToPlay: string | null = null;
-                  if (localAudioMode === 'voice') {
-                      soundToPlay = specificSoundAlias;
-                  } else if (localAudioMode === 'beep') {
-                      if (completionTime !== undefined && newWholeSecond === completionTime) soundToPlay = 'beep-long';
-                      else if (warningTime !== undefined && newWholeSecond === warningTime) soundToPlay = 'beep-short';
-                      else if (countdownSounds && countdownSounds.hasOwnProperty(newWholeSecond)) soundToPlay = 'beep-short';
-                  }
-
-                  if (soundToPlay && !isMuted && isAudioReady) {
-                      playSound(soundToPlay);
-                      soundPlayedForSecondRef.current.add(newWholeSecond);
-                  }
-              }
+              const cue = pickCue({ previousSecond: prevWholeSecond, newSecond: newWholeSecond }, preset, localAudioMode);
+              if (cue && !isMuted) audio.play(audioFileMap[cue]);
                lastWholeSecondNotifiedRef.current = newWholeSecond;
           } else if (prevWholeSecond === null) {
                lastWholeSecondNotifiedRef.current = newWholeSecond;
@@ -521,7 +369,6 @@ const Timer: React.FC<TimerProps> = React.memo(({
               timeElapsedBeforePauseRef.current = 0;
               startTimeTimestampRef.current = performance.now(); // Reset start time for immediate restart if needed
               lastWholeSecondNotifiedRef.current = Math.floor(preset.initialTime);
-              soundPlayedForSecondRef.current.clear();
           } else {
               setTimeLeft(newTimeLeft);
           }
@@ -531,24 +378,23 @@ const Timer: React.FC<TimerProps> = React.memo(({
 
       return () => clearIntervalRef();
 
-   }, [isRunning, preset, id, playSound, isMuted, localAudioMode, isAudioReady, timeLeft, clearIntervalRef]);
+   }, [isRunning, preset, id, audio, audioFileMap, isMuted, localAudioMode, clearIntervalRef]);
 
 
   // --- Audio Volume Effect ---
    useEffect(() => {
-       setAudioVolume(isMuted ? 0 : localVolume);
-   }, [localVolume, isMuted, setAudioVolume]);
+       audio.setVolume(isMuted ? 0 : localVolume);
+   }, [localVolume, isMuted, audio]);
 
   // --- Handlers ---
   const handleStart = useCallback(() => {
       if (!isRunning && timeLeft > 0) {
+          audio.unlock(Object.values(audioFileMap));
           startTimeTimestampRef.current = performance.now();
           lastWholeSecondNotifiedRef.current = Math.floor(timeLeft);
-          soundPlayedForSecondRef.current.clear();
           setIsRunning(true);
-          console.log(`[${id}] Started/Resumed. AudioMode: ${localAudioMode}`);
       }
-  }, [isRunning, timeLeft, localAudioMode, id]);
+  }, [isRunning, timeLeft, audio, audioFileMap]);
 
   const handlePause = useCallback(() => {
       if (isRunning) {
@@ -559,9 +405,8 @@ const Timer: React.FC<TimerProps> = React.memo(({
           }
           startTimeTimestampRef.current = 0;
           setIsRunning(false);
-          console.log(`[${id}] Paused. Total elapsed: ${timeElapsedBeforePauseRef.current.toFixed(2)}`);
       }
-  }, [isRunning, clearIntervalRef, id]);
+  }, [isRunning, clearIntervalRef]);
 
   const handleReset = useCallback(() => {
       if (isRunning) {
@@ -569,9 +414,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
           timeElapsedBeforePauseRef.current = 0;
           startTimeTimestampRef.current = performance.now(); // Reset start time to now
           lastWholeSecondNotifiedRef.current = Math.floor(preset.initialTime); // Reset notification tracking
-          soundPlayedForSecondRef.current.clear(); // Clear played sounds for the new cycle
           // NOTE: We don't call setTimeLeft directly, the next interval tick will update it based on the reset refs.
-          console.log(`[${id}] Reset while running.`);
       } else {
           // Timer is stopped: Perform the original full reset
           clearIntervalRef();
@@ -580,13 +423,10 @@ const Timer: React.FC<TimerProps> = React.memo(({
           timeElapsedBeforePauseRef.current = 0;
           startTimeTimestampRef.current = 0;
           lastWholeSecondNotifiedRef.current = null;
-          soundPlayedForSecondRef.current.clear();
-          console.log(`[${id}] Reset while stopped.`);
       }
-  }, [isRunning, preset.initialTime, clearIntervalRef, id]); // Add isRunning dependency
+  }, [isRunning, preset.initialTime, clearIntervalRef]); // Add isRunning dependency
 
   const handleDragStop = useCallback((e: DraggableEvent, data: DraggableData) => {
-     console.log(`[${id}] Drag stopped at x: ${data.x}, y: ${data.y}`);
      onPositionChange(id, { x: data.x, y: data.y });
   }, [id, onPositionChange]);
 
@@ -594,7 +434,6 @@ const Timer: React.FC<TimerProps> = React.memo(({
       const newSize = { width: Math.round(data.size.width), height: Math.round(data.size.height) };
       setCurrentSize(newSize);
       onSizeChange(id, newSize);
-      console.log(`[${id}] Resize stopped at:`, newSize);
   }, [id, onSizeChange]);
 
   const handleClose = useCallback(() => {
@@ -615,10 +454,12 @@ const Timer: React.FC<TimerProps> = React.memo(({
 
 
   // --- Animation Variants & Dynamic Classes ---
+  const shouldReduceMotion = useReducedMotion();
+  const steadyTransition = { duration: DEFAULT_TRANSITION_DURATION };
   const textBackgroundVariants = {
-    default: { backgroundColor: TRANSPARENT_BG, transition: { duration: DEFAULT_TRANSITION_DURATION } },
-    yellow: { backgroundColor: WARNING_BG_COLORS, transition: { duration: WARNING_PULSE_DURATION, repeat: INFINITE_REPEAT, ease: PULSE_EASE } },
-    red: { backgroundColor: CRITICAL_BG_COLORS, transition: { duration: CRITICAL_PULSE_DURATION, repeat: INFINITE_REPEAT, ease: PULSE_EASE } }
+    default: { backgroundColor: TRANSPARENT_BG, transition: steadyTransition },
+    yellow: shouldReduceMotion ? { backgroundColor: WARNING_BG_COLORS[0], transition: steadyTransition } : { backgroundColor: WARNING_BG_COLORS, transition: { duration: WARNING_PULSE_DURATION, repeat: INFINITE_REPEAT, ease: PULSE_EASE } },
+    red: shouldReduceMotion ? { backgroundColor: CRITICAL_BG_COLORS[0], transition: steadyTransition } : { backgroundColor: CRITICAL_BG_COLORS, transition: { duration: CRITICAL_PULSE_DURATION, repeat: INFINITE_REPEAT, ease: PULSE_EASE } }
   };
 
   const boxPulseVariants = {
@@ -659,7 +500,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
         )}
       >
         <motion.div
-          animate={warningState === 'red' ? 'red' : 'default'}
+          animate={warningState === 'red' && !shouldReduceMotion ? 'red' : 'default'}
           variants={boxPulseVariants}
           className="relative w-full h-full"
         >
@@ -677,7 +518,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
                  </h3>
                  {/* Controls (fixed size icons/buttons) */}
                  <div className="flex items-center flex-shrink-0">
-                    <Button variant="ghost" size="icon" onClick={() => setIsMuted(!isMuted)} title={isMuted ? "Unmute" : "Mute"} className="h-6 w-6">
+                    <Button variant="ghost" size="icon" onClick={() => setIsMuted(!isMuted)} title={isMuted ? "Unmute" : "Mute"} aria-label={`Mute ${preset.title} timer`} aria-pressed={isMuted} className="h-6 w-6">
                       {isMuted ?
                         <VolumeX style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/> :
                         <Volume2 style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
@@ -697,13 +538,13 @@ const Timer: React.FC<TimerProps> = React.memo(({
                       aria-valuemax={1}
                       aria-label="Volume control"
                     />
-                    <Button variant="ghost" size="icon" onClick={() => setLocalAudioMode(prev => prev === 'voice' ? 'beep' : 'voice')} title={`Switch to ${localAudioMode === 'voice' ? 'Beep' : 'Voice'} Mode`} className="h-6 w-6">
+                    <Button variant="ghost" size="icon" onClick={() => setLocalAudioMode(prev => prev === 'voice' ? 'beep' : 'voice')} title={`Switch to ${localAudioMode === 'voice' ? 'Beep' : 'Voice'} Mode`} aria-label={`Switch ${preset.title} timer to ${localAudioMode === 'voice' ? 'beep' : 'voice'} mode`} className="h-6 w-6">
                       {localAudioMode === 'voice' ?
                         <Mic style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/> :
                         <Bell style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                       }
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" className="h-6 w-6 text-destructive hover:bg-destructive/10">
+                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-destructive hover:bg-destructive/10">
                       <X style={{ width: `${Math.max(12, Math.round(baseCloseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                     </Button>
                  </div>
