@@ -1,6 +1,6 @@
 'use client' // Necessary for react-leaflet components
 
-import React, { useState, useEffect, useCallback, useRef } from 'react' // Import more hooks
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react' // Import more hooks
 import { MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet' // Import useMap hook and useMapEvents
 // import 'leaflet/dist/leaflet.css' // Removed: CSS is imported globally in layout.tsx
 import L from 'leaflet' // Import Leaflet type for LatLngExpression and latLngBounds
@@ -10,6 +10,7 @@ import Sidebar from './Sidebar' // Uncommented import
 // Import types and functions for search data
 import { loadAllMarkerData, type AggregatedMarkerData, type TemporaryMarkerData } from '@/lib/map-data' 
 // Import Search Component (will be created next)
+import { toast } from 'sonner'
 import MapSearch from './MapSearch' // Uncommented import
 // Import LocationLayers
 import LocationLayers from './LocationLayers'
@@ -125,10 +126,19 @@ const Map = () => {
     return initialState
   })
 
-  // State for all marker data (for Search)
+  // State for all marker data (for Search and the marker layers)
   const [allMarkerData, setAllMarkerData] = useState<AggregatedMarkerData[]>([])
   const [isLoadingAllData, setIsLoadingAllData] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+
+  // Grouped once per load, so toggling a category keeps every layer's markers identical
+  const markersByCategory = useMemo(
+    () => Object.fromEntries(controllableCategories.map(({ slug }) => [
+      slug,
+      allMarkerData.filter(marker => marker.categorySlug === slug),
+    ])),
+    [allMarkerData]
+  )
 
   // State to hold the map instance
   const [mapInstance, setMapInstance] = useState<L.Map | null>(null)
@@ -174,7 +184,11 @@ const Map = () => {
       setLoadError(null)
       setEstimatedBounds(undefined); // Reset bounds on reload
       try {
-        const data = await loadAllMarkerData()
+        const { markers: data, hasFailures } = await loadAllMarkerData()
+        if (hasFailures) {
+          const lost = data.length > 0 ? 'Some map markers' : 'The map'
+          toast.error(`${lost} could not load. Reload the page to try again.`)
+        }
         setAllMarkerData(data)
 
         // --- Calculate bounds from data ---
@@ -314,7 +328,7 @@ const Map = () => {
           
           {/* Conditionally Render Marker Layers based on visibility state */}
           {controllableCategories.map(cat => 
-            layerVisibility[cat.slug] && <MarkerLayer key={cat.slug} categorySlug={cat.slug} />
+            layerVisibility[cat.slug] && <MarkerLayer key={cat.slug} categorySlug={cat.slug} markers={markersByCategory[cat.slug]} />
           )}
           
           {/* Render Temporary Markers */}

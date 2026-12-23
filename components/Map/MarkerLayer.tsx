@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useMemo } from 'react'
 import { Marker, Popup } from 'react-leaflet'
 import type { MapMarkerData } from '@/lib/map-data'
 import { createLeafletIcon } from '@/lib/map-data'
@@ -10,58 +10,17 @@ import type { LeafletEventHandlerFnMap } from 'leaflet' // Import type for event
 
 interface MarkerLayerProps {
   categorySlug: string
+  markers: MapMarkerData[] // Keep the array identity stable, or React.memo below stops working
 }
 
-const MarkerLayer: React.FC<MarkerLayerProps> = ({ categorySlug }) => {
-  const [markers, setMarkers] = useState<MapMarkerData[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
+const MarkerLayer: React.FC<MarkerLayerProps> = ({ categorySlug, markers }) => {
   // Create the icon instance only once per categorySlug
   const icon = useMemo(() => createLeafletIcon(categorySlug), [categorySlug])
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const response = await fetch(`/data/map-markers/${categorySlug}.json`)
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
-        const data: MapMarkerData[] = await response.json()
-        setMarkers(data)
-      } catch (e) {
-        console.error(`Failed to fetch markers for ${categorySlug}:`, e)
-        setError(`Failed to load markers for ${categorySlug}.`)
-        setMarkers([]) // Clear markers on error
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchData()
-  }, [categorySlug]) // Re-fetch if categorySlug changes
-
-  // Render nothing while loading or if there's an error (or provide feedback)
-  if (loading) {
-    // Optional: return a loading indicator placeholder if needed
-    // console.log(`Loading markers for ${categorySlug}...`)
-    return null 
-  }
-
-  if (error) {
-    // Optional: render an error message or indicator
-    // console.error(error)
-    return null
-  }
-  
   // Optimization: Return null if no markers to render
-  if (!markers || markers.length === 0) {
+  if (markers.length === 0) {
     return null;
   }
-
-  // console.log(`Rendering ${markers.length} markers for ${categorySlug}`)
 
   return (
     <>

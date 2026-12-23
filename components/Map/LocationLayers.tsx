@@ -22,20 +22,14 @@ const TOGGLE_ZOOM_LEVEL = 5 // Zoom level to switch between country and city nam
 
 const LocationLayers: React.FC = () => {
   const [locations, setLocations] = useState<LocationData[]>([])
-  const [currentZoom, setCurrentZoom] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Get map instance and initialize zoom level
   const map = useMapEvents({
-    zoomend: () => {
-      setCurrentZoom(map.getZoom())
-      console.log("Zoom ended, current zoom:", map.getZoom())
-    },
-    load: () => {
-      setCurrentZoom(map.getZoom()) // Set initial zoom on load
-    }
+    zoomend: () => setCurrentZoom(map.getZoom()),
   })
+  // The map's own load event fires before this component mounts, so read the zoom directly
+  const [currentZoom, setCurrentZoom] = useState(map.getZoom())
 
   // Fetch location data on mount
   useEffect(() => {
@@ -49,7 +43,6 @@ const LocationLayers: React.FC = () => {
         }
         const data: LocationData[] = await response.json()
         setLocations(data)
-        console.log("Location data loaded successfully")
       } catch (e) {
         console.error('Failed to fetch location data:', e)
         setError('Failed to load location names.')
@@ -61,8 +54,8 @@ const LocationLayers: React.FC = () => {
     fetchData()
   }, [])
 
-  if (isLoading || error || currentZoom === null) {
-    // Don't render anything until data is loaded and zoom is known
+  if (isLoading || error) {
+    // Don't render anything until data is loaded
     return null
   }
 

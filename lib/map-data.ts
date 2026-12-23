@@ -133,31 +133,31 @@ export function createLeafletIcon(categorySlug: string): L.Icon {
 
 // --- Data Loading Function ---
 
+// Loads one category file. A failed file yields null, so it cannot lose the others.
+async function loadCategoryMarkers(slug: string): Promise<AggregatedMarkerData[] | null> {
+  try {
+    const response = await fetch(`/data/map-markers/${slug}.json`)
+    if (!response.ok) {
+      console.warn(`Could not fetch marker data for ${slug}: ${response.statusText}`)
+      return null
+    }
+    const markers: MapMarkerData[] = await response.json()
+    return markers.map(marker => ({ ...marker, categorySlug: slug }))
+  } catch (error) {
+    console.error(`Error loading or parsing marker data for ${slug}:`, error)
+    return null
+  }
+}
+
 /**
- * Loads marker data from all known category JSON files.
+ * Loads marker data from all known category JSON files in parallel.
  * Runs client-side.
  */
-export async function loadAllMarkerData(): Promise<AggregatedMarkerData[]> {
-  let allMarkers: AggregatedMarkerData[] = []
+export async function loadAllMarkerData(): Promise<{ markers: AggregatedMarkerData[]; hasFailures: boolean }> {
   const categorySlugs = Object.keys(iconConfigMapping).filter(slug => slug !== 'fallback'); // Exclude fallback
-
-  console.log(`Loading data for categories: ${categorySlugs.join(', ')}`)
-
-  for (const slug of categorySlugs) {
-    try {
-      const response = await fetch(`/data/map-markers/${slug}.json`)
-      if (!response.ok) {
-        console.warn(`Could not fetch marker data for ${slug}: ${response.statusText}`)
-        continue // Skip this category if fetch fails
-      }
-      const markers: MapMarkerData[] = await response.json()
-      // Add categorySlug to each marker
-      const markersWithCategory = markers.map(marker => ({ ...marker, categorySlug: slug }))
-      allMarkers = allMarkers.concat(markersWithCategory)
-    } catch (error) {
-      console.error(`Error loading or parsing marker data for ${slug}:`, error)
-    }
+  const markersByCategory = await Promise.all(categorySlugs.map(loadCategoryMarkers))
+  return {
+    markers: markersByCategory.flatMap(markers => markers ?? []),
+    hasFailures: markersByCategory.includes(null),
   }
-  console.log(`Finished loading data. Total markers: ${allMarkers.length}`)
-  return allMarkers
-} 
+}
