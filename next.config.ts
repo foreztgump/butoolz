@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
+import { sourceHash } from "./scripts/sourceHash.mjs";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Lets the deploy check tell from outside which source is live.
+  generateBuildId: sourceHash,
   async headers() {
     return [
       {

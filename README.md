@@ -45,6 +45,15 @@ npm run build   # runs build:worker:dev && next build --webpack
 npm start
 ```
 
+### Checks
+
+```bash
+npm test            # all tests
+npm run typecheck
+```
+
+Every pull request runs a clean install, the type check, the tests and a Docker build that requests each page (`.github/workflows/ci.yml`).
+
 ## Deployment
 
 Deployed via Docker on [Coolify](https://coolify.io) at [butools.xyz](https://butools.xyz).
@@ -53,6 +62,8 @@ Deployed via Docker on [Coolify](https://coolify.io) at [butools.xyz](https://bu
 docker build -t butoolz .
 docker run -p 4001:4001 -e BMC_ACCESS_TOKEN=xxx -e PORT=4001 butoolz
 ```
+
+Coolify deploys every merge to `main`. The Deploy check workflow then waits up to 20 minutes for the site to serve that commit, and fails if it does not. It recognises the commit by the build ID, a hash of the source from `scripts/sourceHash.mjs`.
 
 The Dockerfile produces a standalone Next.js server (`node server.js`). Coolify injects `PORT=4001` at runtime.
 
