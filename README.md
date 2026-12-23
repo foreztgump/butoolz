@@ -41,7 +41,7 @@ Output goes to `public/workers/solver.worker.js` (gitignored).
 ### Production Build
 
 ```bash
-npm run build   # runs build:worker:dev && next build --webpack
+npm run build   # runs build:worker:prod, the worker size check, then next build --webpack
 npm start
 ```
 

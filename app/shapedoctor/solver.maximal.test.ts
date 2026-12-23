@@ -1,6 +1,16 @@
-import { precomputeShapeData, searchMaximalBranch, splitMaximalPlacement } from './solver.maximal';
+import {
+  LAYOUT_CAP,
+  LayoutCollection,
+  collectMaximalLayouts,
+  isSettled,
+  maximalUpperBound,
+  mergeLayouts,
+  precomputeShapeData,
+  searchMaximalBranch,
+  splitMaximalPlacement,
+} from './solver.maximal';
 import { HEX_GRID_COORDS, PREDEFINED_SHAPES } from './shapedoctor.config';
-import type { PotentialShape } from './types';
+import type { PotentialShape, SolutionRecord, SolverTaskContext } from './types';
 
 const SHAPE_SIZE = 4;
 const BOARD_SPAN = 7;
@@ -20,16 +30,26 @@ const toPotential = (tileIds: number[], index: number): PotentialShape => {
   return { id: `${canonicalForm}::instance_${index}`, canonicalForm, bitmask: maskOf(tileIds), svgPath: '' };
 };
 
-/** Drives the solver the way the page does: precompute, split, search every branch, keep the best. */
-const solve = (shapes: number[][], lockedTileIds: number[] = []) => {
+const contextFor = (shapes: number[][], lockedTileIds: number[]) => {
   const potentials = shapes.map(toPotential);
   const lockedTilesMask = maskOf(lockedTileIds);
   const shapeDataMap = precomputeShapeData(potentials, lockedTilesMask);
-  const context = { shapeDataMap, potentials, lockedTilesMask, initialGridState: 0n };
-  const found = splitMaximalPlacement(context).flatMap((branch) => searchMaximalBranch(branch) ?? []);
-  const maxShapes = found.reduce((max, solution) => Math.max(max, solution.maxShapes ?? 0), 0);
-  return { maxShapes, solutions: found.filter((solution) => solution.maxShapes === maxShapes) };
+  return { shapeDataMap, potentials, lockedTilesMask, initialGridState: 0n };
 };
+
+const emptyCollection = (): LayoutCollection<SolutionRecord> => ({ maxShapes: 0, layouts: new Map() });
+
+/** One thread's version of the page: search the branches in turn, merge, stop once settled. */
+const searchInTurn = (context: SolverTaskContext, onNodeVisited?: () => void) => {
+  let collected = emptyCollection();
+  for (const branch of splitMaximalPlacement(context)) {
+    collected = mergeLayouts(collected, searchMaximalBranch(branch, onNodeVisited) ?? []);
+    if (isSettled(collected, maximalUpperBound(context))) break;
+  }
+  return { maxShapes: collected.maxShapes, solutions: Array.from(collected.layouts.values()) };
+};
+
+const solve = (shapes: number[][], lockedTileIds: number[] = []) => searchInTurn(contextFor(shapes, lockedTileIds));
 
 /** Oracle: every way to slide the drawn tiles onto open tiles of the board. */
 const translationsOf = (tileIds: number[], lockedTileIds: number[] = []): number[][] => {
@@ -161,5 +181,151 @@ describe('locked tiles', () => {
 
     expect(solutions.length).toBeGreaterThan(0);
     expect(solutions.filter((solution) => (solution.gridState & maskOf(LOCKED)) !== 0n)).toEqual([]);
+  });
+});
+
+/** Park-Miller generator, so a failing case can be run again. */
+const seededRandom = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+const randomCase = (seed: number) => {
+  const random = seededRandom(seed);
+  const pick = (count: number) => Math.floor(random() * count);
+  const shapes = Array.from({ length: 2 + pick(4) }, () => predefined(1 + pick(PREDEFINED_SHAPES.length)));
+  const open = new Set([1 + pick(TILE_IDS.length)]);
+  const openCount = 8 + pick(17);
+  while (open.size < openCount) {
+    const border = Array.from(open).flatMap(neighboursOf).filter((id) => !open.has(id));
+    open.add(border[pick(border.length)]);
+  }
+  return { seed, shapes, locked: tilesExcept(Array.from(open)) };
+};
+
+const isPlacementOf = (shape: number[], tiles: number[]) =>
+  translationsOf(shape).some((moved) => moved.join() === tiles.join());
+
+/** Why a layout is wrong, or nothing when it is a legal one with `count` shapes. */
+const faultsOf = (layout: SolutionRecord, shapes: number[][], lockedTileIds: number[], count: number) => {
+  const used = layout.placements.flatMap((placement) => tileIdsOf(placement.placementMask));
+  const shapeIndexes = layout.placements.map((placement) => Number(placement.shapeId.split('_').pop()));
+  return [
+    layout.placements.length !== count && 'wrong shape count',
+    new Set(shapeIndexes).size !== count && 'a shape used twice',
+    new Set(used).size !== used.length && 'overlap',
+    used.some((id) => lockedTileIds.includes(id)) && 'locked tile covered',
+    maskOf(used) !== layout.gridState && 'grid state does not match the placements',
+    layout.placements.some((p, i) => !isPlacementOf(shapes[shapeIndexes[i]], tileIdsOf(p.placementMask))) &&
+      'not the drawn shape',
+  ].filter(Boolean);
+};
+
+const predefinedUpTo = (count: number) => Array.from({ length: count }, (_, i) => predefined(i + 1));
+
+describe('early stop', () => {
+  const CASES = Array.from({ length: 60 }, (_, i) => randomCase(i + 1));
+
+  it('reports the same maximum as an exhaustive search on random small boards', () => {
+    const wrong = CASES.filter(
+      ({ shapes, locked }) => solve(shapes, locked).maxShapes !== exhaustiveMax(shapes, locked),
+    ).map(({ seed }) => seed);
+
+    expect(wrong).toEqual([]);
+  });
+
+  it('returns only legal layouts on random small boards', () => {
+    const faults = CASES.flatMap(({ seed, shapes, locked }) => {
+      const { maxShapes, solutions } = solve(shapes, locked);
+      return solutions.flatMap((layout) => faultsOf(layout, shapes, locked, maxShapes).map((f) => `${seed}: ${f}`));
+    });
+
+    expect(faults).toEqual([]);
+  });
+
+  it('returns 500 different legal layouts of 8 shapes on the empty board', () => {
+    const shapes = predefinedUpTo(8);
+
+    const { maxShapes, solutions } = solve(shapes);
+
+    expect(maxShapes).toBe(8);
+    expect(solutions).toHaveLength(LAYOUT_CAP);
+    expect(new Set(solutions.map((layout) => layout.gridState)).size).toBe(LAYOUT_CAP);
+    expect(solutions.flatMap((layout) => faultsOf(layout, shapes, [], 8))).toEqual([]);
+  });
+});
+
+describe('search effort', () => {
+  const NODE_CEILING = 20_000;
+
+  const nodesToSolve = (shapes: number[][], lockedTileIds: number[] = []) => {
+    let nodes = 0;
+    const result = searchInTurn(contextFor(shapes, lockedTileIds), () => void (nodes += 1));
+    return { nodes, ...result };
+  };
+
+  it('settles predefined shapes 1 to 8 on the empty board within a fixed number of nodes', () => {
+    const { nodes, maxShapes } = nodesToSolve(predefinedUpTo(8));
+
+    expect(maxShapes).toBe(8);
+    expect(nodes).toBeLessThan(NODE_CEILING);
+  });
+
+  it('stops at the number of shapes that fit the unlocked tiles', () => {
+    // A tighter board than the empty one: 2.1 million nodes, and 17.6 million if the bound ignored locked tiles.
+    const LOCKED_BOARD_CEILING = 4_000_000;
+
+    const { nodes, maxShapes, solutions } = nodesToSolve(predefinedUpTo(12), [1, 3, 6, 10, 13]);
+
+    expect(maxShapes).toBe(9);
+    expect(solutions).toHaveLength(LAYOUT_CAP);
+    expect(nodes).toBeLessThan(LOCKED_BOARD_CEILING);
+  });
+});
+
+describe('merging branch results', () => {
+  const layout = (gridState: string, maxShapes: number) => ({ gridState, maxShapes });
+  const nothing = { maxShapes: 0, layouts: new Map<string, ReturnType<typeof layout>>() };
+  const statesOf = (collection: typeof nothing) => Array.from(collection.layouts.keys());
+
+  it('keeps only the layouts with the most shapes, one per grid state', () => {
+    const first = mergeLayouts(nothing, [layout('a', 2), layout('b', 2)]);
+
+    const second = mergeLayouts(first, [layout('c', 3), layout('c', 3)]);
+    const third = mergeLayouts(second, [layout('d', 2), layout('e', 3)]);
+
+    expect(third.maxShapes).toBe(3);
+    expect(statesOf(third)).toEqual(['c', 'e']);
+    expect(statesOf(first)).toEqual(['a', 'b']);
+  });
+
+  it('keeps at most 500 layouts and counts as settled only then', () => {
+    const almost = mergeLayouts(nothing, Array.from({ length: LAYOUT_CAP - 1 }, (_, i) => layout(`${i}`, 4)));
+
+    const full = mergeLayouts(almost, [layout('x', 4), layout('y', 4)]);
+
+    expect(isSettled(almost, 4)).toBe(false);
+    expect(full.layouts.size).toBe(LAYOUT_CAP);
+    expect(isSettled(full, 4)).toBe(true);
+    expect(isSettled(full, 5)).toBe(false);
+  });
+
+  const enough = Array.from({ length: LAYOUT_CAP }, (_, i) => layout(`${i}`, 4));
+  const stillRunning = () => new Promise<never>(() => {});
+
+  it('answers as soon as the result is settled, without waiting for other branches', async () => {
+    const branches = [stillRunning(), Promise.resolve(enough), stillRunning()];
+
+    const collected = await collectMaximalLayouts(branches, 4, () => {});
+
+    expect(collected.layouts.size).toBe(LAYOUT_CAP);
+  });
+
+  it('waits for every branch when the result is not settled, and reports a failed one', async () => {
+    const crash = new Error('worker crashed');
+    const failures: unknown[] = [];
+    const branches = [Promise.resolve([layout('a', 2)]), Promise.reject(crash), Promise.resolve(null)];
+
+    const collected = await collectMaximalLayouts(branches, 4, (_, failure) => failure && failures.push(failure));
+
+    expect(statesOf(collected)).toEqual(['a']);
+    expect(failures).toEqual([crash]);
   });
 });

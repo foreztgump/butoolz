@@ -1,8 +1,6 @@
 // app/shapedoctor/solver.worker.ts - Optimized Backtracking Version
 
 import * as workerpool from 'workerpool';
-// @ts-ignore - Ignore missing types for mathjs if not critical
-import { combinations as mathCombinations } from 'mathjs';
 import { findExactKTilingSolutions } from './solver.dlx';
 import { precomputeShapeData, searchMaximalBranch } from './solver.maximal';
 import { 
@@ -36,39 +34,8 @@ interface ExactTilingTaskData extends SolverExecDataExactTiling {
 }
 */
 
-// --- Utility Function: Generate Combinations ---
-function* combinations<T>(arr: T[], k: number): Generator<T[]> {
-    if (k < 0 || k > arr.length) {
-        return;
-    }
-    if (k === 0) {
-        yield [];
-        return;
-    }
-    if (k === arr.length) {
-        yield arr;
-        return;
-    }
-    
-    const first = arr[0];
-    const rest = arr.slice(1);
-    
-    // Combinations including the first element
-    for (const combo of combinations(rest, k - 1)) {
-        yield [first, ...combo];
-    }
-    
-    // Combinations excluding the first element
-    for (const combo of combinations(rest, k)) {
-        yield combo;
-    }
-}
-
 // State variable to store precomputed data for each shape (Now managed by context)
 // let allShapeData: ShapeDataMap = new Map(); // Remove global state
-
-// ponytail: workerpool defines no isCancelled, so this is false today. Real Cancel is a follow-up.
-const isTaskCancelled = () => Boolean((workerpool as any).isCancelled?.());
 
 // --- NEW Exported Function: Initialize Context ---
 const initializeSolverContext = async (
@@ -88,33 +55,6 @@ const initializeSolverContext = async (
   }
 };
 
-// Helper to calculate combinations safely
-function calculateTotalCombinations(n: number, k: number): number {
-    if (k < 0 || k > n) {
-        return 0;
-    }
-    if (k === 0 || k === n) {
-        return 1;
-    }
-    if (k > n / 2) {
-        k = n - k; // Optimization
-    }
-    try {
-        // Use a library or careful implementation for large numbers if needed
-        // For moderate N (like 24 choose 11), standard numbers should be okay
-        // but using a library like mathjs is safer.
-        const result = mathCombinations(n, k);
-        if (typeof result === 'number' && isFinite(result)) {
-             return result;
-        }
-         console.warn(`[Combinations] Calculation resulted in non-finite number for C(${n}, ${k}). Reporting 0.`);
-        return 0; // Or throw error / handle appropriately
-    } catch (e) {
-        console.error(`[Combinations] Error calculating C(${n}, ${k}):`, e);
-        return 0; // Indicate failure
-    }
-}
-
 // --- Internal Solver Logic (Adapted from previous exports) ---
 
 // Internal function for Exact Tiling (now processes combinations passed to it)
@@ -124,15 +64,7 @@ const solveExactTilingCombination = (
   kValue: number,
   context: SolverTaskContext
 ): SolutionRecord | null => {
-    // console.log(`[Worker solveExactTilingCombination] Solving for combination: ${combination.join(', ')}`);
     try {
-      // --- Add cancellation check early ---
-      if ((workerpool as any).isCancelled && (workerpool as any).isCancelled()) {
-          // console.log("[Worker solveExactTilingCombination] Cancelled before DLX execution.");
-          return null; 
-      }
-      // ---------------------------------
-
       const { shapeDataMap, initialGridState, lockedTilesMask } = context;
 
       // The shapes to use are defined by the combination array
@@ -179,14 +111,12 @@ const solveExactTilingCombination = (
       );
 
       if (result.solutions && result.solutions.length > 0) {
-        // console.log(`[Worker solveExactTilingCombination] Solution FOUND for combination: ${combination.join(', ')}`);
         return result.solutions[0]; // Return the first solution found for this combo
       } else if (result.error) {
          console.error(`[Worker solveExactTilingCombination] DLX error for combination ${combination.join(', ')}:`, result.error);
          // Decide if this should throw or just return null
          return null;
       } else {
-        // console.log(`[Worker solveExactTilingCombination] No solution for combination: ${combination.join(', ')}`);
         return null;
       }
 
@@ -199,7 +129,6 @@ const solveExactTilingCombination = (
 
 // --- NEW Main Worker Entry Point for Parallel Tasks ---
 const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedSolutionRecord | SerializedSolutionRecord[] | null> => {
-    const taskStartTime = Date.now();
     const originatingSolverType = task.data.originatingSolverType; // Extract type
     let finalResult: SerializedSolutionRecord | SerializedSolutionRecord[] | null = null; // Variable to store the final result (serialized)
 
@@ -209,16 +138,8 @@ const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedS
                 const { combinations, kValue, context } = task.data;
                 const totalInBatch = combinations.length;
                 let batchSolution: SerializedSolutionRecord | null = null; // Use Serialized type
-                // console.log(`[Worker processParallelTask] Processing DLX_BATCH with ${totalInBatch} combinations.`);
 
                 for (let i = 0; i < combinations.length; i++) {
-                    // -- Check cancellation WITHIN loop --
-                    if ((workerpool as any).isCancelled && (workerpool as any).isCancelled()) {
-                        // console.log("[Worker processParallelTask] DLX_BATCH cancelled during loop.");
-                        return null; // Exit if cancelled, returning null
-                    }
-                    // --------------------------------
-
                     const combination = combinations[i];
                     const solution = solveExactTilingCombination(combination, kValue, context);
                     
@@ -248,8 +169,7 @@ const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedS
                 break;
 
             case 'BACKTRACKING_BRANCH':
-                const branchSolutions = searchMaximalBranch(task.data, isTaskCancelled);
-                // console.log("[Worker processParallelTask] BACKTRACKING_BRANCH finished.");
+                const branchSolutions = searchMaximalBranch(task.data);
 
                 // Serialize the entire array of solutions, or keep null if no solutions found
                 finalResult = branchSolutions ? branchSolutions.map(solution => ({
@@ -285,11 +205,7 @@ const processParallelTask = async (task: WorkerTaskPayload): Promise<SerializedS
                 } 
             } as WorkerParallelErrorMessage);
         }
-        finalResult = null; // Return null on error
-
-    } finally {
-         const taskEndTime = Date.now();
-         // console.log(`[Worker processParallelTask] Finished task type ${task.type} in ${taskEndTime - taskStartTime}ms`);
+        throw error; // A null result would read as "nothing fits here"
     }
     
     // Return the final result (serialized solution(s) or null)

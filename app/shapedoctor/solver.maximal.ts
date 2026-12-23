@@ -1,6 +1,6 @@
 // Pure parts of Maximal Placement, shared by the worker and the page.
 import { countSetBits, findLowestSetBitIndex, translateShapeBitmask } from './bitmaskUtils';
-import { HEX_GRID_COORDS } from './shapedoctor.config';
+import { HEX_GRID_COORDS, TOTAL_TILES } from './shapedoctor.config';
 import type {
   BacktrackingBranchPayload,
   PlacementRecord,
@@ -11,7 +11,7 @@ import type {
 } from './types';
 
 const SHAPE_TILE_COUNT = 4;
-const RAW_SOLUTION_LIMIT = 30000;
+export const LAYOUT_CAP = 500;
 const AFTER_FIRST_SHAPE = 1;
 
 // Bit i of a mask is tile id i + 1, and HEX_GRID_COORDS is not listed in id order.
@@ -57,28 +57,89 @@ export const splitMaximalPlacement = (context: SolverTaskContext): BacktrackingB
   ];
 };
 
-interface BranchSearch {
-  context: SolverTaskContext;
-  placed: PlacementRecord[];
-  best: SolutionRecord[];
-  isCancelled: () => boolean;
+/** No search can place more: one of each shape, and four free tiles per shape. */
+export const maximalUpperBound = ({ potentials, lockedTilesMask, initialGridState }: SolverTaskContext): number => {
+  const freeTiles = TOTAL_TILES - countSetBits(lockedTilesMask | initialGridState);
+  return Math.min(potentials.length, Math.floor(freeTiles / SHAPE_TILE_COUNT));
+};
+
+interface Layout {
+  gridState: unknown;
+  maxShapes?: number;
 }
 
-const recordSolution = ({ best, placed }: BranchSearch, gridState: bigint) => {
-  const count = placed.length;
-  const bestCount = best[0]?.maxShapes ?? 0;
-  if (count === 0 || count < bestCount) return;
-  if (count > bestCount) best.length = 0;
-  if (best.length < RAW_SOLUTION_LIMIT) {
-    best.push({ gridState, placements: [...placed], maxShapes: count });
+/** The layouts with the most shapes so far, one per grid state, at most LAYOUT_CAP of them. */
+export interface LayoutCollection<T extends Layout> {
+  maxShapes: number;
+  layouts: Map<T['gridState'], T>;
+}
+
+const keepLayout = <T extends Layout>(collection: LayoutCollection<T>, layout: T) => {
+  const count = layout.maxShapes ?? 0;
+  if (count === 0 || count < collection.maxShapes) return;
+  if (count > collection.maxShapes) {
+    collection.layouts.clear();
+    collection.maxShapes = count;
+  }
+  if (collection.layouts.size < LAYOUT_CAP && !collection.layouts.has(layout.gridState)) {
+    collection.layouts.set(layout.gridState, layout);
   }
 };
 
+/** What was collected plus one more branch. Changes neither argument. */
+export const mergeLayouts = <T extends Layout>(collected: LayoutCollection<T>, branch: T[]): LayoutCollection<T> => {
+  const merged = { maxShapes: collected.maxShapes, layouts: new Map(collected.layouts) };
+  branch.forEach((layout) => keepLayout(merged, layout));
+  return merged;
+};
+
+/** More searching cannot change the answer: no higher count exists and no more layouts are kept. */
+export const isSettled = <T extends Layout>(collection: LayoutCollection<T>, upperBound: number): boolean =>
+  collection.maxShapes === upperBound && collection.layouts.size >= LAYOUT_CAP;
+
+/** Resolves as soon as the answer is settled, without waiting for the branches still running. */
+export const collectMaximalLayouts = <T extends Layout>(
+  branches: PromiseLike<T[] | null>[],
+  upperBound: number,
+  onBranchDone: (doneCount: number, failure?: unknown) => void,
+): Promise<LayoutCollection<T>> =>
+  new Promise((resolve) => {
+    let collected: LayoutCollection<T> = { maxShapes: 0, layouts: new Map() };
+    let doneCount = 0;
+    let isResolved = false;
+    const finish = (found: T[] | null, failure?: unknown) => {
+      if (isResolved) return;
+      collected = mergeLayouts(collected, found ?? []);
+      doneCount += 1;
+      onBranchDone(doneCount, failure);
+      isResolved = doneCount === branches.length || isSettled(collected, upperBound);
+      if (isResolved) resolve(collected);
+    };
+    branches.forEach((branch) => branch.then(finish, (failure: unknown) => finish(null, failure)));
+    if (branches.length === 0) resolve(collected);
+  });
+
+interface BranchSearch {
+  context: SolverTaskContext;
+  placed: PlacementRecord[];
+  found: LayoutCollection<SolutionRecord>;
+  upperBound: number;
+  onNodeVisited: () => void;
+}
+
+/** False when the shapes left cannot improve on what is kept. */
+const canStillCount = ({ context, placed, found }: BranchSearch, potentialIndex: number): boolean => {
+  const reachable = placed.length + context.potentials.length - potentialIndex;
+  const needed = found.layouts.size < LAYOUT_CAP ? found.maxShapes : found.maxShapes + 1;
+  return reachable >= needed;
+};
+
 const backtrack = (search: BranchSearch, potentialIndex: number, gridState: bigint) => {
-  if (search.isCancelled()) return;
+  search.onNodeVisited();
+  if (isSettled(search.found, search.upperBound) || !canStillCount(search, potentialIndex)) return;
   const { potentials, shapeDataMap } = search.context;
   if (potentialIndex >= potentials.length) {
-    recordSolution(search, gridState);
+    keepLayout(search.found, { gridState, placements: [...search.placed], maxShapes: search.placed.length });
     return;
   }
   const { id, canonicalForm } = potentials[potentialIndex];
@@ -91,21 +152,19 @@ const backtrack = (search: BranchSearch, potentialIndex: number, gridState: bigi
   backtrack(search, potentialIndex + 1, gridState);
 };
 
-const uniqueByGridState = (solutions: SolutionRecord[]): SolutionRecord[] => {
-  const unique = new Map<bigint, SolutionRecord>();
-  for (const solution of solutions) {
-    if (!unique.has(solution.gridState)) unique.set(solution.gridState, solution);
-  }
-  return Array.from(unique.values());
-};
-
 /** The layouts with the most shapes in one branch, or null when nothing can be placed. */
 export const searchMaximalBranch = (
   { context, startPlacements, startPotentialIndex = 0 }: BacktrackingBranchPayload,
-  isCancelled: () => boolean = () => false,
+  onNodeVisited: () => void = () => {},
 ): SolutionRecord[] | null => {
-  const search: BranchSearch = { context, placed: [...startPlacements], best: [], isCancelled };
+  const search: BranchSearch = {
+    context,
+    placed: [...startPlacements],
+    found: { maxShapes: 0, layouts: new Map() },
+    upperBound: maximalUpperBound(context),
+    onNodeVisited,
+  };
   const gridState = startPlacements.reduce((grid, p) => grid | p.placementMask, context.initialGridState);
   backtrack(search, startPotentialIndex, gridState);
-  return search.best.length > 0 ? uniqueByGridState(search.best) : null;
+  return search.found.layouts.size > 0 ? Array.from(search.found.layouts.values()) : null;
 };
