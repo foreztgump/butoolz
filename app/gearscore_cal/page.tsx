@@ -29,49 +29,28 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  BELT_GEAR_SCORES,
+  BOOTS_GEAR_SCORES,
+  CHEST_GEAR_SCORES,
+  GLOVES_GEAR_SCORES,
+  HEAD_GEAR_SCORES,
+  OH_GEAR_SCORES,
+  PANTS_GEAR_SCORES,
+  SHOULDER_GEAR_SCORES,
+  W_GEAR_SCORES,
+  calculateGearScore,
+} from "./gearScore"
 
-// Gear score lookup tables from the Django constants
-const W_GEAR_SCORES = [
-  0, 217, 221, 229, 234, 240, 246, 257, 263, 268, 274, 280, 286, 246, 251, 257, 263, 268, 274, 286, 291, 297, 303, 308,
-  314,
-]
+type GearValues = Record<string, string>
 
-const OH_GEAR_SCORES = [
-  0, 46, 47, 48, 49, 51, 52, 54, 55, 57, 58, 59, 60, 52, 53, 54, 55, 57, 58, 60, 61, 62, 63, 64, 65,
-]
-
-const HEAD_GEAR_SCORES = [
-  0, 123, 129, 132, 136, 139, 142, 149, 152, 155, 158, 162, 165, 142, 146, 149, 152, 155, 158, 165, 169, 172, 175, 178,
-  182,
-]
-
-const CHEST_GEAR_SCORES = [
-  0, 171, 176, 180, 185, 189, 194, 203, 207, 212, 216, 221, 225, 194, 198, 203, 207, 212, 216, 225, 230, 234, 239, 243,
-  248,
-]
-
-const PANTS_GEAR_SCORES = [
-  0, 171, 176, 180, 185, 189, 194, 203, 207, 212, 216, 221, 225, 194, 198, 203, 207, 212, 216, 225, 230, 234, 239, 243,
-  248,
-]
-
-const BOOTS_GEAR_SCORES = [
-  0, 114, 117, 120, 123, 126, 129, 135, 138, 141, 144, 147, 150, 129, 132, 135, 138, 141, 144, 150, 153, 156, 159, 162,
-  165,
-]
-
-const GLOVES_GEAR_SCORES = [
-  0, 91, 94, 96, 99, 101, 103, 108, 111, 113, 115, 118, 120, 103, 106, 108, 111, 113, 115, 120, 123, 125, 127, 130, 132,
-]
-
-const SHOULDER_GEAR_SCORES = [
-  0, 91, 94, 96, 99, 101, 103, 108, 111, 113, 115, 118, 120, 103, 106, 108, 111, 113, 115, 120, 123, 125, 127, 130, 132,
-]
-
-const BELT_GEAR_SCORES = [
-  0, 114, 117, 120, 123, 126, 129, 135, 138, 141, 144, 147, 150, 129, 132, 135, 138, 141, 144, 150, 153, 156, 159, 162,
-  165,
-]
+function calculateSlotScore(gearValues: GearValues, fieldPrefix: string, table: readonly number[]): number {
+  return calculateGearScore(table, {
+    gearRank: gearValues[`${fieldPrefix}_gear_rank`],
+    fortRank: gearValues[`${fieldPrefix}_fort_rank`],
+    fortLevel: gearValues[`${fieldPrefix}_fort_level`],
+  })
+}
 
 export default function GearScoreCalculator() {
   // State for each gear piece
@@ -129,151 +108,16 @@ export default function GearScoreCalculator() {
 
   // Calculate gear scores (wrapped in useCallback)
   const calculateGearScores = useCallback(() => {
-    // Calculate weapon gear score
-    let w_gear_score = 0
-    if (Number.parseInt(gearValues.w_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.w_fort_rank) === 1) {
-        w_gear_score = W_GEAR_SCORES[Number.parseInt(gearValues.w_fort_level)]
-      } else {
-        w_gear_score = W_GEAR_SCORES[Number.parseInt(gearValues.w_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.w_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.w_fort_rank) === 1) {
-        w_gear_score = W_GEAR_SCORES[Number.parseInt(gearValues.w_fort_level) + 12]
-      } else {
-        w_gear_score = W_GEAR_SCORES[Number.parseInt(gearValues.w_fort_level) + 18]
-      }
-    }
+    const w_gear_score = calculateSlotScore(gearValues, "w", W_GEAR_SCORES)
+    const oh_gear_score = calculateSlotScore(gearValues, "off", OH_GEAR_SCORES)
+    const head_gear_score = calculateSlotScore(gearValues, "head", HEAD_GEAR_SCORES)
+    const chest_gear_score = calculateSlotScore(gearValues, "chest", CHEST_GEAR_SCORES)
+    const pants_gear_score = calculateSlotScore(gearValues, "pants", PANTS_GEAR_SCORES)
+    const boots_gear_score = calculateSlotScore(gearValues, "boots", BOOTS_GEAR_SCORES)
+    const gloves_gear_score = calculateSlotScore(gearValues, "gloves", GLOVES_GEAR_SCORES)
+    const shoulder_gear_score = calculateSlotScore(gearValues, "shoulder", SHOULDER_GEAR_SCORES)
+    const belt_gear_score = calculateSlotScore(gearValues, "belt", BELT_GEAR_SCORES)
 
-    // Calculate off-hand gear score
-    let oh_gear_score = 0
-    if (Number.parseInt(gearValues.off_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.off_fort_rank) === 1) {
-        oh_gear_score = OH_GEAR_SCORES[Number.parseInt(gearValues.off_fort_level)]
-      } else {
-        oh_gear_score = OH_GEAR_SCORES[Number.parseInt(gearValues.off_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.off_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.off_fort_rank) === 1) {
-        oh_gear_score = OH_GEAR_SCORES[Number.parseInt(gearValues.off_fort_level) + 12]
-      } else {
-        oh_gear_score = OH_GEAR_SCORES[Number.parseInt(gearValues.off_fort_level) + 18]
-      }
-    }
-
-    // Calculate head gear score
-    let head_gear_score = 0
-    if (Number.parseInt(gearValues.head_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.head_fort_rank) === 1) {
-        head_gear_score = HEAD_GEAR_SCORES[Number.parseInt(gearValues.head_fort_level)]
-      } else {
-        head_gear_score = HEAD_GEAR_SCORES[Number.parseInt(gearValues.head_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.head_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.head_fort_rank) === 1) {
-        head_gear_score = HEAD_GEAR_SCORES[Number.parseInt(gearValues.head_fort_level) + 12]
-      } else {
-        head_gear_score = HEAD_GEAR_SCORES[Number.parseInt(gearValues.head_fort_level) + 18]
-      }
-    }
-
-    // Calculate chest gear score
-    let chest_gear_score = 0
-    if (Number.parseInt(gearValues.chest_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.chest_fort_rank) === 1) {
-        chest_gear_score = CHEST_GEAR_SCORES[Number.parseInt(gearValues.chest_fort_level)]
-      } else {
-        chest_gear_score = CHEST_GEAR_SCORES[Number.parseInt(gearValues.chest_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.chest_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.chest_fort_rank) === 1) {
-        chest_gear_score = CHEST_GEAR_SCORES[Number.parseInt(gearValues.chest_fort_level) + 12]
-      } else {
-        chest_gear_score = CHEST_GEAR_SCORES[Number.parseInt(gearValues.chest_fort_level) + 18]
-      }
-    }
-
-    // Calculate pants gear score
-    let pants_gear_score = 0
-    if (Number.parseInt(gearValues.pants_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.pants_fort_rank) === 1) {
-        pants_gear_score = PANTS_GEAR_SCORES[Number.parseInt(gearValues.pants_fort_level)]
-      } else {
-        pants_gear_score = PANTS_GEAR_SCORES[Number.parseInt(gearValues.pants_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.pants_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.pants_fort_rank) === 1) {
-        pants_gear_score = PANTS_GEAR_SCORES[Number.parseInt(gearValues.pants_fort_level) + 12]
-      } else {
-        pants_gear_score = PANTS_GEAR_SCORES[Number.parseInt(gearValues.pants_fort_level) + 18]
-      }
-    }
-
-    // Calculate boots gear score
-    let boots_gear_score = 0
-    if (Number.parseInt(gearValues.boots_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.boots_fort_rank) === 1) {
-        boots_gear_score = BOOTS_GEAR_SCORES[Number.parseInt(gearValues.boots_fort_level)]
-      } else {
-        boots_gear_score = BOOTS_GEAR_SCORES[Number.parseInt(gearValues.boots_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.boots_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.boots_fort_rank) === 1) {
-        boots_gear_score = BOOTS_GEAR_SCORES[Number.parseInt(gearValues.boots_fort_level) + 12]
-      } else {
-        boots_gear_score = BOOTS_GEAR_SCORES[Number.parseInt(gearValues.boots_fort_level) + 18]
-      }
-    }
-
-    // Calculate gloves gear score
-    let gloves_gear_score = 0
-    if (Number.parseInt(gearValues.gloves_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.gloves_fort_rank) === 1) {
-        gloves_gear_score = GLOVES_GEAR_SCORES[Number.parseInt(gearValues.gloves_fort_level)]
-      } else {
-        gloves_gear_score = GLOVES_GEAR_SCORES[Number.parseInt(gearValues.gloves_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.gloves_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.gloves_fort_rank) === 1) {
-        gloves_gear_score = GLOVES_GEAR_SCORES[Number.parseInt(gearValues.gloves_fort_level) + 12]
-      } else {
-        gloves_gear_score = GLOVES_GEAR_SCORES[Number.parseInt(gearValues.gloves_fort_level) + 18]
-      }
-    }
-
-    // Calculate shoulder gear score
-    let shoulder_gear_score = 0
-    if (Number.parseInt(gearValues.shoulder_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.shoulder_fort_rank) === 1) {
-        shoulder_gear_score = SHOULDER_GEAR_SCORES[Number.parseInt(gearValues.shoulder_fort_level)]
-      } else {
-        shoulder_gear_score = SHOULDER_GEAR_SCORES[Number.parseInt(gearValues.shoulder_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.shoulder_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.shoulder_fort_rank) === 1) {
-        shoulder_gear_score = SHOULDER_GEAR_SCORES[Number.parseInt(gearValues.shoulder_fort_level) + 12]
-      } else {
-        shoulder_gear_score = SHOULDER_GEAR_SCORES[Number.parseInt(gearValues.shoulder_fort_level) + 18]
-      }
-    }
-
-    // Calculate belt gear score
-    let belt_gear_score = 0
-    if (Number.parseInt(gearValues.belt_gear_rank) === 1) {
-      if (Number.parseInt(gearValues.belt_fort_rank) === 1) {
-        belt_gear_score = BELT_GEAR_SCORES[Number.parseInt(gearValues.belt_fort_level)]
-      } else {
-        belt_gear_score = BELT_GEAR_SCORES[Number.parseInt(gearValues.belt_fort_level) + 6]
-      }
-    } else if (Number.parseInt(gearValues.belt_gear_rank) === 2) {
-      if (Number.parseInt(gearValues.belt_fort_rank) === 1) {
-        belt_gear_score = BELT_GEAR_SCORES[Number.parseInt(gearValues.belt_fort_level) + 12]
-      } else {
-        belt_gear_score = BELT_GEAR_SCORES[Number.parseInt(gearValues.belt_fort_level) + 18]
-      }
-    }
-
-    // Calculate total score
     const total_score =
       w_gear_score +
       oh_gear_score +
@@ -285,7 +129,6 @@ export default function GearScoreCalculator() {
       shoulder_gear_score +
       belt_gear_score
 
-    // Update scores state
     setScores({
       w_gear_score,
       oh_gear_score,
