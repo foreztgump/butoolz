@@ -148,6 +148,10 @@ interface ResultDisplayProps {
 }
 
 // Result Display Component
+// A blank target has no final damage, and no mitigation to show either.
+const mitigationPercent = ({ mitigationFactor, finalDamage }: { mitigationFactor: number; finalDamage: number | null }) =>
+  finalDamage === null ? null : mitigationFactor * 100
+
 const ResultDisplay: React.FC<ResultDisplayProps> = ({
   label,
   value,
@@ -968,7 +972,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.base.totalAttack} icon={<Sword size={14}/>} />
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.base.avgDamageOutput} icon={<Zap size={14}/>}/>
-                  <ResultDisplay label="Target Mitigation" value={results.base.mitigationFactor * 100} icon={<Shield size={14}/>}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.base)} icon={<Shield size={14}/>}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.base.finalDamage} icon={<ShieldCheck size={14}/>} highlight/>
                             </div>
@@ -981,7 +985,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.equipmentA.totalAttack} icon={<Sword size={14}/>} change={formatChange(results.equipmentA.totalAttack, results.base.totalAttack)}/>
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.equipmentA.avgDamageOutput} icon={<Zap size={14}/>} change={formatChange(results.equipmentA.avgDamageOutput, results.base.avgDamageOutput)}/>
-                  <ResultDisplay label="Target Mitigation" value={results.equipmentA.mitigationFactor * 100} icon={<Shield size={14}/>} change={formatChange(results.equipmentA.mitigationFactor*100, results.base.mitigationFactor*100)}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.equipmentA)} icon={<Shield size={14}/>} change={formatChange(mitigationPercent(results.equipmentA), mitigationPercent(results.base))}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.equipmentA.finalDamage} icon={<ShieldCheck size={14}/>} highlight change={formatChange(results.equipmentA.finalDamage, results.base.finalDamage)}/>
                             </div>
@@ -994,7 +998,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.equipmentB.totalAttack} icon={<Sword size={14}/>} change={formatChange(results.equipmentB.totalAttack, results.base.totalAttack)}/>
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.equipmentB.avgDamageOutput} icon={<Zap size={14}/>} change={formatChange(results.equipmentB.avgDamageOutput, results.base.avgDamageOutput)}/>
-                  <ResultDisplay label="Target Mitigation" value={results.equipmentB.mitigationFactor * 100} icon={<Shield size={14}/>} change={formatChange(results.equipmentB.mitigationFactor*100, results.base.mitigationFactor*100)}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.equipmentB)} icon={<Shield size={14}/>} change={formatChange(mitigationPercent(results.equipmentB), mitigationPercent(results.base))}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.equipmentB.finalDamage} icon={<ShieldCheck size={14}/>} highlight change={formatChange(results.equipmentB.finalDamage, results.base.finalDamage)}/>
                           </div>
@@ -1007,7 +1011,7 @@ export default function BaseAttackCalculator() {
                 <div className="space-y-1.5">
                   <ResultDisplay label="Total Attack" value={results.buffs.totalAttack} icon={<Sword size={14}/>} change={formatChange(results.buffs.totalAttack, results.base.totalAttack)}/>
                   <ResultDisplay label="Avg Dmg Output (Pre-Mitigation)" value={results.buffs.avgDamageOutput} icon={<Zap size={14}/>} change={formatChange(results.buffs.avgDamageOutput, results.base.avgDamageOutput)}/>
-                  <ResultDisplay label="Target Mitigation" value={results.buffs.mitigationFactor * 100} icon={<Shield size={14}/>} change={formatChange(results.buffs.mitigationFactor*100, results.base.mitigationFactor*100)}/>
+                  <ResultDisplay label="Target Mitigation" value={mitigationPercent(results.buffs)} icon={<Shield size={14}/>} change={formatChange(mitigationPercent(results.buffs), mitigationPercent(results.base))}/>
                   <div className="p-1.5 rounded bg-muted/40 mt-1">
                     <ResultDisplay label="Final Damage (Avg per Hit)" value={results.buffs.finalDamage} icon={<ShieldCheck size={14}/>} highlight change={formatChange(results.buffs.finalDamage, results.base.finalDamage)}/>
                           </div>
@@ -1019,7 +1023,7 @@ export default function BaseAttackCalculator() {
                   </CardContent>
             {/* Add horizontal and bottom padding to footer */}
             <CardFooter className="pt-4 px-6 pb-6">
-              <p className="text-xs text-center text-muted-foreground w-full">Best Overall Setup (Final Dmg): <span className="font-bold text-violet-600">{getBestSetup()}</span></p>
+              <p className="text-xs text-center text-muted-foreground w-full">Best Overall Setup (Final Dmg): <span className={`font-bold ${results.base.finalDamage === null ? "text-foreground" : VIOLET_ACCENT}`}>{getBestSetup()}</span></p>
                   </CardFooter>
                 </Card>
 
