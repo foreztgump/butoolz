@@ -61,7 +61,8 @@ import {
     isTileLocked,
     getCanonicalShape,
 } from './bitmaskUtils';
-import { splitMaximalPlacement } from './solver.maximal';
+import { collectMaximalLayouts, maximalUpperBound, splitMaximalPlacement } from './solver.maximal';
+import { createSolverSession, type SolverSession } from './solver.session';
 
 // Import QOper8 and define types
 // import { QOper8 } from 'qoper8-ww';
@@ -171,7 +172,7 @@ export default function ShapeDoctor() {
   const hoveredHexIdRef = useRef<number | null>(null);
   const currentOffsetRef = useRef<Point>({ x: 0, y: 0 });
   const animationFrameIdRef = useRef<number | null>(null);
-  const workerPoolRef = useRef<any | null>(null);
+  const solverRef = useRef<SolverSession | null>(null);
   const anyExactSolutionFound = useRef<boolean>(false);
   const shapeDataMapRef = useRef<ShapeDataMap | null>(null);
   const activeWorkerPromisesRef = useRef<workerpool.Promise<any>[]>([]);
@@ -222,11 +223,9 @@ export default function ShapeDoctor() {
       const poolSize = navigator.hardwareConcurrency || 4;
 
       try {
-        const pool = workerpool.pool(workerPath, { 
-          maxWorkers: poolSize,
-          workerType: 'web' 
-        });
-        workerPoolRef.current = pool;
+        solverRef.current = createSolverSession(() =>
+          workerpool.pool(workerPath, { maxWorkers: poolSize, workerType: 'web' }),
+        );
 
         toast.success("Solver pool ready.");
 
@@ -236,14 +235,8 @@ export default function ShapeDoctor() {
       }
 
       return () => {
-          // Original cleanup:
-          if (workerPoolRef.current) {
-            workerPoolRef.current.terminate()
-              .catch((err: any) => console.error('Error terminating workerpool:', err))
-              .finally(() => {
-                workerPoolRef.current = null;
-              });
-          }
+          solverRef.current?.close();
+          solverRef.current = null;
       };
     }
   }, []);
@@ -553,8 +546,6 @@ export default function ShapeDoctor() {
           setSolverError(`Worker Error: ${errorMsg}`);
           toast.error(`Worker Error: ${errorMsg}`);
         }
-        // Optionally terminate pool on worker error
-        // if (workerPoolRef.current) workerPoolRef.current.terminate(true);
         break;
 
       // Add case for PARALLEL_LOG
@@ -624,7 +615,7 @@ export default function ShapeDoctor() {
       kValue: number,
       context: SolverTaskContext 
   ): workerpool.Promise<SerializedSolutionRecord | null> | null => {
-      if (!workerPoolRef.current || batchCombinations.length === 0) return null;
+      if (!solverRef.current || batchCombinations.length === 0) return null;
 
       const batchPayload: DLXBatchPayload = {
           combinations: batchCombinations,
@@ -636,7 +627,7 @@ export default function ShapeDoctor() {
 
       try {
           // Execute WITH 'on' callback for progress/logs, but ignore results here
-          const promise = workerPoolRef.current.exec(
+          const promise = solverRef.current.pool.exec(
               'processParallelTask', 
               [taskPayload],
               { 
@@ -656,14 +647,12 @@ export default function ShapeDoctor() {
 
   // Function to handle parallel exact tiling - MODIFIED FOR AGGREGATION & LIMIT
   const runParallelExactTiling = useCallback(async ( 
-      potentialsToUse: PotentialShape[],
+      context: SolverTaskContext,
       kValue: number,
-      initialGridState: bigint,
-      lockedTilesMask: bigint,
-      shapeDataMap: ShapeDataMap
+      isCurrent: () => boolean
   ): Promise<boolean> => {
-      // console.log("[runParallelExactTiling] Entered function."); // <-- Remove log
-      if (!workerPoolRef.current) {
+      const potentialsToUse = context.potentials;
+      if (!solverRef.current) {
           console.error("Worker pool not ready for exact tiling.");
           return false;
       }
@@ -672,7 +661,6 @@ export default function ShapeDoctor() {
       let totalCombs = 0;
       try {
         totalCombs = calculateTotalCombinations(nValue, kValue);
-        // console.log(`Total combinations C(${nValue}, ${kValue}) = ${totalCombs}`);
          if (totalCombs > 10_000_000) { 
              toast.error(`Too many combinations (${totalCombs}). Attempting fallback...`); // Changed message
              setSolverError(`Too many combinations C(${nValue}, ${kValue})`);
@@ -703,10 +691,6 @@ export default function ShapeDoctor() {
       const allPromises: workerpool.Promise<SerializedSolutionRecord | null>[] = []; 
       let dispatchedCount = 0;
 
-      const context: SolverTaskContext = { lockedTilesMask, initialGridState, shapeDataMap, potentials: potentialsToUse };
-      
-      // console.log(`[runParallelExactTiling] Starting dispatch with batch size ${BATCH_SIZE}...`);
-
       // --- Dispatch loop --- 
       for (const combination of combinationGenerator) {
           batch.push(combination);
@@ -716,6 +700,8 @@ export default function ShapeDoctor() {
               if(promise) allPromises.push(promise);
               batch = [];
               await new Promise(resolve => setTimeout(resolve, 0));
+              // A cancelled solve must not feed the fresh pool.
+              if (!isCurrent()) return false;
           }
       }
       // Dispatch any remaining combinations
@@ -725,16 +711,14 @@ export default function ShapeDoctor() {
           if(promise) allPromises.push(promise);
       }
 
-      // console.log(`[runParallelExactTiling] Dispatched ${dispatchedCount} combinations in ${allPromises.length} batches. Waiting for all results...`);
       activeWorkerPromisesRef.current = allPromises;
       setSolverStatusMessage(`Checking ${totalCombs.toLocaleString()} combinations across ${allPromises.length} tasks...`);
 
       // --- Wait for ALL tasks and Aggregate Results --- 
       let finalUniqueSolutions: SolutionRecord[] = [];
       try {
-          // console.log(`[runParallelExactTiling] Waiting for ${allPromises.length} promises...`); // <-- Remove log
           const settledResults = await Promise.allSettled(allPromises);
-          // console.log("[runParallelExactTiling] All promises settled."); // <-- Remove log
+          if (!isCurrent()) return false;
           setSolverStatusMessage('Aggregating results...');
 
           // Process results from settled promises
@@ -748,33 +732,12 @@ export default function ShapeDoctor() {
                      candidateSolutionsSerialized.push(workerSolution);
                   }
               } else if (result.status === 'rejected') {
-                   const reason = result.reason;
-                   const isCancellation = reason instanceof Error && (reason.name === 'CancellationError' || reason.message.includes('cancelled')); 
-                   if (!isCancellation) {
-                       // console.error(`[runParallelExactTiling] Exact Tiling worker task ${index} rejected:`, reason); // Keep commented
-                       // Don't set global error, allow fallback
-                   }
+                   // Cancel returned above, so this is a real failure. The search goes on without the batch.
+                   console.error(`Exact tiling task ${index} failed:`, result.reason);
                }
           });
 
-          // console.log(`[runParallelExactTiling] Aggregation complete. Found ${candidateSolutionsSerialized.length} candidate serialized solutions.`); // Keep commented
           setSolverStatusMessage('Filtering unique solutions...');
-
-          // Log all candidate solutions BEFORE filtering
-          // console.log(`[runParallelExactTiling] Candidate solutions count: ${candidateSolutionsSerialized.length}`); // <-- Remove log
-          
-          // --- Detailed Log for First Few Candidates --- 
-          // if (candidateSolutionsSerialized.length > 0) { // <-- Remove log block
-          //     console.log("--- First Few Candidate Details (Before Filtering) ---");
-          //     const limit = Math.min(10, candidateSolutionsSerialized.length); // Log up to 10
-          //     for (let i = 0; i < limit; i++) {
-          //         const sol = candidateSolutionsSerialized[i];
-          //         const shapeIds = sol.placements.map(p => p.shapeId).sort().join(', '); // Get sorted list of shape IDs used
-          //         console.log(`  Candidate ${i}: gridState=${sol.gridState}, shapes=[${shapeIds}]`);
-          //     }
-          //     console.log("-----------------------------------------------------");
-          // } 
-          // --- End Detailed Log ---
 
           // Filter for unique solutions based on SHAPE COMBINATION (string) and limit to 50
           if (candidateSolutionsSerialized.length > 0) {
@@ -794,13 +757,6 @@ export default function ShapeDoctor() {
                   }
               }
               const finalUniqueSolutionsSerialized = Array.from(uniqueSolutionsMap.values());
-
-              // Log the final result before returning
-              // console.log(`[runParallelExactTiling] Final solutions count (unique by shape combo): ${finalUniqueSolutionsSerialized.length}`); // <-- Remove log
-              // Optional: Log the actual solutions if count is small or for debugging
-              // if (finalUniqueSolutionsSerialized.length < 10) { 
-              //    console.log("[runParallelExactTiling] Final unique solutions (by shape combo):", finalUniqueSolutionsSerialized);
-              // }
 
               // Deserialize final results
               finalUniqueSolutions = finalUniqueSolutionsSerialized.map(s => ({ 
@@ -829,20 +785,19 @@ export default function ShapeDoctor() {
 
       } catch (error: any) {
           // This catch block might not be reached often with Promise.allSettled
-          // console.error("[runParallelExactTiling] Error during Promise.allSettled or aggregation:", error); // Keep commented
           setSolverError("An error occurred during exact tiling search.");
           toast.error("An error occurred during exact tiling search.");
           // Re-throw to potentially trigger fallback in handleUnifiedSolve if needed?
           // Or handle error state directly
           return false; // Indicate failure on unexpected error
       } finally {
-           activeWorkerPromisesRef.current = [];
-           setSolverStatusMessage(null);
            // isSolving is reset in handleUnifiedSolve
-           // console.log("[runParallelExactTiling] finished.");
+           if (isCurrent()) {
+               activeWorkerPromisesRef.current = [];
+               setSolverStatusMessage(null);
+           }
       }
       
-      // console.log(`[runParallelExactTiling] Returning ${finalUniqueSolutions.length > 0}`); // <-- Remove log
       // Return boolean indicating if solutions were found for the fallback logic
       return finalUniqueSolutions.length > 0;
       
@@ -856,19 +811,17 @@ export default function ShapeDoctor() {
 
   // Function to handle parallel Maximal Placement (Backtracking) - MODIFIED FOR PARALLEL DISPATCH & PROMISE VALUE PROCESSING
   const runParallelMaximalPlacement = useCallback(async (
-    potentialsToUse: PotentialShape[],
-    initialGridState: bigint,
-    lockedTilesMask: bigint,
-    shapeDataMap: ShapeDataMap 
+    context: SolverTaskContext,
+    isCurrent: () => boolean
   ) => {
-    // console.log("[runParallelMaximalPlacement] Entered function."); 
-    if (!workerPoolRef.current) { 
+    const solver = solverRef.current;
+    if (!solver) { 
         toast.error("Worker pool not ready for backtracking.");
         console.error("Worker pool is missing for backtracking.");
         setIsSolving(false);
         return;
     }
-    if (!shapeDataMap || shapeDataMap.size === 0) { // Added check for shapeDataMap
+    if (context.shapeDataMap.size === 0) { // Added check for shapeDataMap
         toast.error("Shape data map is not available for backtracking.");
         console.error("Shape data map is missing for backtracking.");
         setIsSolving(false);
@@ -882,8 +835,6 @@ export default function ShapeDoctor() {
     setSolverStatusMessage('Preparing tasks...'); // Updated initial message
     const allPromises: workerpool.Promise<SerializedSolutionRecord[] | null>[] = []; 
 
-    const context: SolverTaskContext = { shapeDataMap, initialGridState, lockedTilesMask, potentials: potentialsToUse };
-
     const branches = splitMaximalPlacement(context);
     if (branches.length === 0) {
         console.warn("[runParallelMaximalPlacement] No potentials provided.");
@@ -893,125 +844,48 @@ export default function ShapeDoctor() {
     for (const data of branches) {
         const branchTask: WorkerTaskPayload = { type: 'BACKTRACKING_BRANCH', data };
         try {
-            const branchPromise = workerPoolRef.current.exec('processParallelTask', [branchTask]);
+            const branchPromise = solver.pool.exec('processParallelTask', [branchTask]);
             if (branchPromise) allPromises.push(branchPromise);
         } catch (execError) { console.error("Error dispatching backtracking task:", execError); }
     }
     
     activeWorkerPromisesRef.current = allPromises; 
 
-    // --- Wrap promises to track completion --- // <-- New Block
     let settledCount = 0;
     const totalTasks = allPromises.length;
     setSolverStatusMessage(`Processing 0 / ${totalTasks} backtracking tasks...`); // Initial message
 
-    const trackingPromises = allPromises.map(p =>
-      p.then(
-        (value) => {
-          settledCount++;
-          setCompletedBacktrackingTasks(settledCount); // Update state on success
-          // Update status message periodically or based on count
-          if (settledCount % 5 === 0 || settledCount === totalTasks) { // Update every 5 or on last task
-             setSolverStatusMessage(`Processing ${settledCount} / ${totalTasks} backtracking tasks...`);
-          }
-          return { status: 'fulfilled', value }; // Keep standard settled format
-        },
-        (reason) => {
-          settledCount++;
-          setCompletedBacktrackingTasks(settledCount); // Update state on failure
-           if (settledCount % 5 === 0 || settledCount === totalTasks) {
-               setSolverStatusMessage(`Processing ${settledCount} / ${totalTasks} backtracking tasks...`);
-           }
-          return { status: 'rejected', reason }; // Keep standard settled format
-        }
-      )
-    );
-    // --------------------------------------
+    const trackProgress = (doneCount: number, failure?: unknown) => {
+      if (!isCurrent()) return;
+      settledCount = doneCount;
+      if (failure) console.error("Backtracking task failed:", failure);
+      setCompletedBacktrackingTasks(settledCount);
+      if (settledCount % 5 === 0 || settledCount === totalTasks) { // Update every 5 or on last task
+          setSolverStatusMessage(`Processing ${settledCount} / ${totalTasks} backtracking tasks...`);
+      }
+    };
 
-    // --- Wait for all TRACKING tasks and Aggregate Results --- 
     try {
-      // console.log(`[runParallelMaximalPlacement] Waiting for ${trackingPromises.length} tracking promises...`);
-      const settledResults = await Promise.allSettled(trackingPromises); // Wait for the wrappers
-      // console.log("[runParallelMaximalPlacement] All backtracking tracking promises settled."); 
-      setSolverStatusMessage(`Aggregating results from ${totalTasks} tasks...`);
+        const collected = await collectMaximalLayouts(allPromises, maximalUpperBound(context), trackProgress);
+        if (!isCurrent()) return;
+        // The answer is settled, so the branches still running are stopped the way Cancel stops them.
+        if (settledCount < totalTasks) solver.replacePool();
 
-      // Process results - IMPORTANT: result.value is now {status: ..., value: ...} or {status: ..., reason: ...}
-      let overallMaxK = 0;
-      const candidateSolutionsSerialized: SerializedSolutionRecord[] = []; 
-
-      settledResults.forEach((wrappedResult: PromiseSettledResult<any>, index) => { // Type is now PromiseSettledResult<any> because of the wrapper
-          if (wrappedResult.status === 'fulfilled') {
-              const originalResult = wrappedResult.value; // This is our {status, value/reason} object
-              if (originalResult.status === 'fulfilled' && originalResult.value) {
-                  // Original promise was fulfilled, process originalResult.value
-                  const workerSolutions = originalResult.value as SerializedSolutionRecord[];
-                   if (Array.isArray(workerSolutions) && workerSolutions.length > 0) {
-                       // --- Start of existing aggregation logic --- 
-                        const workerMaxK = workerSolutions[0]?.maxShapes; 
-                        if (typeof workerMaxK === 'number' && isFinite(workerMaxK)) {
-                            if (workerMaxK > overallMaxK) {
-                                overallMaxK = workerMaxK;
-                                candidateSolutionsSerialized.length = 0; // Clear previous candidates
-                                candidateSolutionsSerialized.push(...workerSolutions); // Add serialized solutions
-                            } else if (workerMaxK === overallMaxK && overallMaxK > 0) {
-                                candidateSolutionsSerialized.push(...workerSolutions); // Add serialized solutions
-                            }
-                        } else {
-                             console.warn(` Worker ${index} returned solutions but maxShapes was invalid or missing:`, workerMaxK, workerSolutions[0]);
-                         }
-                         // --- End of existing aggregation logic --- 
-                   }
-              } else if (originalResult.status === 'rejected') {
-                  // Original promise was rejected
-                  const reason = originalResult.reason;
-                  const isCancellation = reason instanceof Error && (reason.name === 'CancellationError' || reason.message.includes('cancelled')); 
-                  if (!isCancellation) {
-                      // console.error(` Backtracking worker task ${index} rejected (via wrapper):`, reason); 
-                  }
-              }
-          } else {
-               // Tracking promise itself rejected (shouldn't normally happen here)
-               console.error(` Tracking promise ${index} rejected:`, wrappedResult.reason);
-           }
-      });
-
-      // ... (rest of filtering, deserialization, state updates - NO CHANGE needed here) ...
-        setSolverStatusMessage('Filtering unique solutions...');
-        if (candidateSolutionsSerialized.length > 0) {
-             const uniqueSolutionsMap = new Map<string, SerializedSolutionRecord>();
-            for (const solution of candidateSolutionsSerialized) {
-                const gridStateKey = solution.gridState; // Already a string
-                if (!uniqueSolutionsMap.has(gridStateKey)) {
-                    uniqueSolutionsMap.set(gridStateKey, solution);
-                    if (uniqueSolutionsMap.size >= 500) {
-                        // console.log("[runParallelMaximalPlacement] Reached limit of 500 unique solutions during aggregation.");
-                        break;
-                    }
-                }
-            }
-            const finalUniqueSolutionsSerialized = Array.from(uniqueSolutionsMap.values());
-            const finalUniqueSolutions = finalUniqueSolutionsSerialized.map(s => ({
-                ...s,
-                gridState: BigInt(s.gridState), // Convert back to BigInt
-                placements: s.placements.map(p => ({
-                    ...p,
-                    placementMask: BigInt(p.placementMask) // Convert back to BigInt
-                }))
-            }));
-            setBestSolutions(finalUniqueSolutions);
-            setCurrentSolutionIndex(finalUniqueSolutions.length > 0 ? 0 : -1);
-            if (finalUniqueSolutions.length > 0) {
-               updateGridStateFromSolution(finalUniqueSolutions[0]); 
-               toast.success(`Maximal placement found (${overallMaxK} shapes)! Found ${finalUniqueSolutions.length} unique layouts.`);
-            } else { 
-               toast.info("Backtracking finished: No placements possible (after filtering).?"); 
-               setBestSolutions([]); // Ensure solutions are cleared
-               setCurrentSolutionIndex(-1);
-            }
+        const finalUniqueSolutions = Array.from(collected.layouts.values(), s => ({
+            ...s,
+            gridState: BigInt(s.gridState), // Convert back to BigInt
+            placements: s.placements.map(p => ({
+                ...p,
+                placementMask: BigInt(p.placementMask) // Convert back to BigInt
+            }))
+        }));
+        setBestSolutions(finalUniqueSolutions);
+        setCurrentSolutionIndex(finalUniqueSolutions.length > 0 ? 0 : -1);
+        if (finalUniqueSolutions.length > 0) {
+           updateGridStateFromSolution(finalUniqueSolutions[0]); 
+           toast.success(`Maximal placement found (${collected.maxShapes} shapes)! Found ${finalUniqueSolutions.length} unique layouts.`);
         } else {
-             toast.info("Backtracking finished: No placements possible.");
-             setBestSolutions([]); // Ensure solutions are cleared
-             setCurrentSolutionIndex(-1);
+           toast.info("Backtracking finished: No placements possible.");
         }
 
     } catch (error) { 
@@ -1021,15 +895,14 @@ export default function ShapeDoctor() {
             toast.error("Error processing backtracking results.");
         }
     } finally {
-        activeWorkerPromisesRef.current = []; 
-        setSolverStatusMessage(null); 
-        // Reset completed task count (optional, could do at start)
-        // setCompletedBacktrackingTasks(0);
+        if (isCurrent()) {
+            activeWorkerPromisesRef.current = []; 
+            setSolverStatusMessage(null); 
+        }
     }
   }, [
       solverError, 
       updateGridStateFromSolution, 
-      determineDynamicBatchSize, 
       setSolverStatusMessage,
       setCompletedBacktrackingTasks // <-- Add state setter dependency
   ]); 
@@ -1055,7 +928,8 @@ export default function ShapeDoctor() {
 
   // --- Unified Solve Handler --- 
   const handleUnifiedSolve = async () => {
-    if (!workerPoolRef.current) {
+    const solver = solverRef.current;
+    if (!solver) {
         toast.error("Solver pool not ready.");
         return;
     }
@@ -1063,6 +937,8 @@ export default function ShapeDoctor() {
         toast.warning("Solver is already running.");
         return;
     }
+
+    const isCurrent = solver.startRun();
 
     // --- Reset State --- // (Keep this section)
     setIsSolving(true);
@@ -1076,7 +952,6 @@ export default function ShapeDoctor() {
     setTotalCombinations(null);
     shapeDataMapRef.current = null; 
     anyExactSolutionFound.current = false;
-    activeWorkerPromisesRef.current.forEach(p => p.cancel());
     activeWorkerPromisesRef.current = [];
 
     // --- Prepare Data --- // (Keep this section)
@@ -1094,12 +969,13 @@ export default function ShapeDoctor() {
     try {
         // --- 1. Initialize Context (Precomputation) --- // (Keep this section)
         toast.info("Initializing solver context (precomputing placements)...");
-        const precomputePromise = workerPoolRef.current.exec('initializeSolverContext', [
+        const precomputePromise = solver.pool.exec('initializeSolverContext', [
             currentPotentials,
             currentLockedMask.toString()
         ]);
         activeWorkerPromisesRef.current.push(precomputePromise);
         const shapeDataMapResult = await precomputePromise;
+        if (!isCurrent()) return;
         activeWorkerPromisesRef.current = [];
         shapeDataMapRef.current = shapeDataMapResult as ShapeDataMap; // Store the map
         toast.success("Solver context ready.");
@@ -1135,60 +1011,55 @@ export default function ShapeDoctor() {
         const attemptExactTiling = availableTileCount > 0 && availableTileCount % 4 === 0 && numValidPotentials >= k;
 
         // --- 3. Execute Solver --- // (Modify calls within this section)
+        const context: SolverTaskContext = {
+            shapeDataMap: shapeDataMapRef.current,
+            potentials: validPotentials,
+            initialGridState,
+            lockedTilesMask: currentLockedMask,
+        };
         let exactSolutionFound = false;
         if (attemptExactTiling) {
             setCurrentSolver('exact');
             toast.info(`Attempting Exact Tiling with k=${k} shapes...`);
-            if (shapeDataMapRef.current) {
-                try {
-                    // Capture the boolean return value
-                    exactSolutionFound = await runParallelExactTiling(validPotentials, k, initialGridState, currentLockedMask, shapeDataMapRef.current);
-                } catch (error: any) {
-                    if (error.message === 'CombinationsExceeded') {
-                        // Allow fallback to proceed
-                    } else {
-                        // Rethrow other errors
-                        throw error;
-                    }
+            try {
+                // Capture the boolean return value
+                exactSolutionFound = await runParallelExactTiling(context, k, isCurrent);
+            } catch (error: any) {
+                if (error.message === 'CombinationsExceeded') {
+                    // Allow fallback to proceed
+                } else {
+                    // Rethrow other errors
+                    throw error;
                 }
-            } else {
-                 throw new Error("Shape data map was not initialized correctly.");
-             }
+            }
+            if (!isCurrent()) return;
 
              // Use the captured boolean for fallback decision
              if (!exactSolutionFound) {
                  toast.info("Exact tiling not found. Trying Maximal Placement...");
                  setCurrentSolver('maximal');
-                 if (shapeDataMapRef.current) { 
-                    await runParallelMaximalPlacement(validPotentials, initialGridState, currentLockedMask, shapeDataMapRef.current);
-                 } else {
-                     throw new Error("Shape data map was not available for fallback.");
-                 }
+                 await runParallelMaximalPlacement(context, isCurrent);
              }
 
         } else {
             setCurrentSolver('maximal');
             toast.info("Attempting Maximal Placement...");
-             if (shapeDataMapRef.current) { 
-                 await runParallelMaximalPlacement(validPotentials, initialGridState, currentLockedMask, shapeDataMapRef.current);
-             } else {
-                  throw new Error("Shape data map was not available for maximal placement.");
-             }
+            await runParallelMaximalPlacement(context, isCurrent);
         }
 
     } catch (error: any) { // (Keep error handling) 
+        // A cancelled solve ends quietly: its tasks reject because the pool was terminated.
+        if (!isCurrent()) return;
         console.error("Error during unified solve process:", error);
         const errorMsg = error.message || (typeof error === 'string' ? error : "An unknown error occurred");
         setSolverError(errorMsg);
         toast.error(`Solver Error: ${errorMsg}`);
-        if (workerPoolRef.current && typeof workerPoolRef.current.terminate === 'function') {
-             workerPoolRef.current.terminate(true); 
-             workerPoolRef.current = null; 
-             toast.error("Solver pool terminated due to error. Please reload.");
-        }
+        solver.replacePool();
     } finally { // (Keep finally block)
-        setIsSolving(false);
-        activeWorkerPromisesRef.current = [];
+        if (isCurrent()) {
+            setIsSolving(false);
+            activeWorkerPromisesRef.current = [];
+        }
     }
 };
 
@@ -1465,18 +1336,12 @@ export default function ShapeDoctor() {
 
   // --- Cancellation Handler ---
   const handleCancelSolve = useCallback(() => {
-    if (activeWorkerPromisesRef.current.length > 0) {
-      activeWorkerPromisesRef.current.forEach(p => p.cancel());
-      activeWorkerPromisesRef.current = [];
-      toast.info("Solver task cancellation requested.");
-      // Note: Worker needs to handle cancellation internally to actually stop.
-      // State like isSolving will be reset when the promise rejects/resolves after cancellation.
-    } else {
-      console.warn("Attempted to cancel, but no active worker promises found.");
-      // Maybe reset isSolving state here just in case?
-      // setIsSolving(false);
-    }
-  }, []); // No dependencies needed if only interacting with ref
+    solverRef.current?.cancel();
+    activeWorkerPromisesRef.current = [];
+    setIsSolving(false);
+    setSolverStatusMessage(null);
+    toast.info("Search cancelled.");
+  }, []);
 
   // Re-add helper function
   const mapPotentialsToObjects = (potentialsStrings: string[]): PotentialShape[] => {
