@@ -5,6 +5,21 @@ All notable changes to this project are documented here. Format based on [Keep a
 ## [Unreleased]
 
 ### Changed
+- **[TEE-2390]** Docker image moved from Node 20 (end of life 2026-04-30) to Node 26 LTS
+- **[TEE-2390]** Major upgrades: better-sqlite3 12 → 13, framer-motion 12 → 15, react-resizable 3 → 5 (ships its own types, so `@types/react-resizable` is removed), dotenv 17 → 18, `@types/node` 20 → 26, `@types/better-sqlite3` 7 → 9
+- **[TEE-2390]** Next.js 16.2.9 → 16.5.3, React 19.2.7 → 19.3.1, and every other dependency to its latest in-range release
+- **[TEE-2390]** Held back: TypeScript stays on 6 because ts-jest supports `<7`, and ts-loader stays on 9 because version 10 needs TypeScript 7.1
+
+### Security
+- **[TEE-2390]** `npm audit` reports 0 vulnerabilities (was 25: 3 critical, 8 high, 14 moderate). `glob` and `minimatch` overrides cover the Jest-only chain
+
+### Fixed
+- **[TEE-2390]** `npm ci` failed on an out-of-sync lockfile, so the Docker image could not be built
+- **[TEE-2390]** `allowScripts` stops npm from compiling better-sqlite3 on Alpine, which has no Python; the package ships a prebuilt musl binary
+
+## 2026-06-23
+
+### Changed
 - **[TEE-87]** Upgraded TypeScript 5 → 6 (adapted tsconfig defaults, added `tsconfig.test.json` for Jest TS6 compatibility)
 
 ### Fixed

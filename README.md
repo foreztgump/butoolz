@@ -16,7 +16,7 @@ Gaming utility toolkit for **Bless Unleashed PC** players. Calculators, interact
 
 ## Tech Stack
 
-Next.js 16 (App Router) / React 19.2 / TypeScript (strict) / Tailwind CSS 4 / Zustand / Leaflet / Radix UI + shadcn/ui / better-sqlite3 / Webpack (worker build)
+Next.js 16 (App Router) / React 19.3 / TypeScript (strict) / Tailwind CSS 4 / Zustand / Leaflet / Radix UI + shadcn/ui / better-sqlite3 / Webpack (worker build)
 
 ## Getting Started
 
