@@ -4,16 +4,33 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added
+- **[TEE-2414]** CI for every pull request, a check that butools.xyz serves each merge, `npm test` and `npm run typecheck`
+- **[TEE-2415]** Titles and descriptions for every tool page, `/sitemap.xml` and `/robots.txt`
+
 ### Changed
+- **[TEE-2409]** Shape Doctor stops searching once the answer is settled (8 shapes: 51.6 million steps, now 4,771) and takes one tiling per combination
+- **[TEE-2409]** `npm run build` ships the production solver worker (51 KB, was 209 KB without mathjs) and fails when it grows past 77 KB
 - **[TEE-2390]** Docker image moved from Node 20 (end of life 2026-04-30) to Node 26 LTS
 - **[TEE-2390]** Major upgrades: better-sqlite3 12 → 13, framer-motion 12 → 15, react-resizable 3 → 5 (ships its own types, so `@types/react-resizable` is removed), dotenv 17 → 18, `@types/node` 20 → 26, `@types/better-sqlite3` 7 → 9
 - **[TEE-2390]** Next.js 16.2.9 → 16.5.3, React 19.2.7 → 19.3.1, and every other dependency to its latest in-range release
 - **[TEE-2390]** Held back: TypeScript stays on 6 because ts-jest supports `<7`, and ts-loader stays on 9 because version 10 needs TypeScript 7.1
 
+### Removed
+- **[TEE-2409]** `mathjs`
+- **[TEE-2415]** Two dead menu links, `fuse.js`, `honeycomb-grid`, `@radix-ui/react-label`, `@radix-ui/react-switch`, unused components and files, and the duplicate `data/map-markers`
+
 ### Security
 - **[TEE-2390]** `npm audit` reports 0 vulnerabilities (was 25: 3 critical, 8 high, 14 moderate). `glob` and `minimatch` overrides cover the Jest-only chain
 
 ### Fixed
+- **[TEE-2408]** Shape Doctor's Maximal Placement ignored shapes added before the one it split the work on, and missed valid positions for 427 of the 1,088 drawable shapes
+- **[TEE-2409]** Shape Doctor's Cancel stops a search at once, a failed worker no longer needs a reload, and a partly failed search says so
+- **[TEE-2410]** Gear Score shows no score for a slot until gear rank, fortify rank and fortify level are all chosen
+- **[TEE-2411]** The cookie banner remembers the visitor's choice, and a saved Accept restores analytics consent before the first page view
+- **[TEE-2412]** Timers play the most recent missed cue after the tab was frozen or throttled, and share one audio context
+- **[TEE-2413]** The map shows region names on open, requests each marker file once (22 requests, was 44), and its search works from the keyboard
+- **[TEE-2415]** Base Attack shows no final damage or verdict until target defense and level are filled in, and caps crit rate at 100%
 - **[TEE-2390]** `npm ci` failed on an out-of-sync lockfile, so the Docker image could not be built
 - **[TEE-2390]** `allowScripts` stops npm from compiling better-sqlite3 on Alpine, which has no Python; the package ships a prebuilt musl binary
 
