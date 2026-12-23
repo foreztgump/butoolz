@@ -42,12 +42,10 @@ import {
     type SolverResultPayloadBacktracking, 
     type SolutionRecord,
     type ShapeData,
-    type PlacementRecord,
     type PotentialShape,
     type ShapeDataMap,
     type SolverTaskContext,
     type DLXBatchPayload,
-    type BacktrackingBranchPayload,
     type WorkerTaskPayload,
     type WorkerParallelResponseMessage,
     type SerializedSolutionRecord,
@@ -63,6 +61,7 @@ import {
     isTileLocked,
     getCanonicalShape,
 } from './bitmaskUtils';
+import { splitMaximalPlacement } from './solver.maximal';
 
 // Import QOper8 and define types
 // import { QOper8 } from 'qoper8-ww';
@@ -218,7 +217,6 @@ export default function ShapeDoctor() {
 
   // Initialize workerpool Pool
   useEffect(() => {
-    console.log('Initializing workerpool...');
     if (typeof window !== 'undefined') {
       const workerPath = `/workers/solver.worker.js?v=${Date.now()}`;
       const poolSize = navigator.hardwareConcurrency || 4;
@@ -229,7 +227,6 @@ export default function ShapeDoctor() {
           workerType: 'web' 
         });
         workerPoolRef.current = pool;
-        console.log('Workerpool initialized:', pool);
 
         toast.success("Solver pool ready.");
 
@@ -241,9 +238,7 @@ export default function ShapeDoctor() {
       return () => {
           // Original cleanup:
           if (workerPoolRef.current) {
-            console.log('Terminating workerpool...');
             workerPoolRef.current.terminate()
-              .then(() => console.log('Workerpool terminated successfully.'))
               .catch((err: any) => console.error('Error terminating workerpool:', err))
               .finally(() => {
                 workerPoolRef.current = null;
@@ -516,10 +511,6 @@ export default function ShapeDoctor() {
         // Update progress based on batches checked
         const checkedInBatch = message.payload.checked ?? 0; 
         
-        // --- Add Log --- 
-        console.log(`[Main Thread] Received PARALLEL_PROGRESS: checked=${checkedInBatch}`);
-        // ------------- 
-        
         // ONLY update the raw count here
         setCombinationsChecked(prev => prev + checkedInBatch);
         break;
@@ -584,7 +575,7 @@ export default function ShapeDoctor() {
             console.error(`${logPrefix} ${logMessage}`);
             break;
           default:
-            console.log(`${logPrefix} (Unknown level ${level}): ${logMessage}`);
+            console.warn(`${logPrefix} (Unknown level ${level}): ${logMessage}`);
         }
         break;
 
@@ -798,7 +789,6 @@ export default function ShapeDoctor() {
                   if (!uniqueSolutionsMap.has(shapeCombinationKey)) {
                       uniqueSolutionsMap.set(shapeCombinationKey, solution);
                       if (uniqueSolutionsMap.size >= 50) { // Apply limit of 50
-                           console.log("[runParallelExactTiling] Reached limit of 50 unique solutions (by shape combination)."); 
                           break;
                       }
                   }
@@ -894,82 +884,20 @@ export default function ShapeDoctor() {
 
     const context: SolverTaskContext = { shapeDataMap, initialGridState, lockedTilesMask, potentials: potentialsToUse };
 
-    // --- Heuristic Partitioning Strategy --- 
-    let partitionPotentialIndex = -1;
-    let bestPlacementCountDiff = Infinity;
-    const targetTaskCount = (navigator.hardwareConcurrency || 4) * 2; // Target ~2x workers
-    const potentialsToConsider = Math.min(potentialsToUse.length, 5); // Check first 5 potentials
-
-    if (potentialsToUse.length > 0) {
-        for (let i = 0; i < potentialsToConsider; i++) {
-            const potential = potentialsToUse[i];
-            const potentialData = shapeDataMap.get(potential.canonicalForm);
-            const placementCount = potentialData?.validPlacements?.length ?? 0;
-            if (placementCount > 0) { // Only consider potentials with placements
-                 const diff = Math.abs(placementCount - targetTaskCount);
-                 if (diff < bestPlacementCountDiff) {
-                     bestPlacementCountDiff = diff;
-                     partitionPotentialIndex = i;
-                 }
-            }
-        }
-        // Fallback to first potential if none suitable found (or only one potential)
-        if (partitionPotentialIndex === -1) {
-             partitionPotentialIndex = 0;
-        }
-        console.log(`[runParallelMaximalPlacement] Partitioning based on potential index: ${partitionPotentialIndex}`);
-
-        const partitionPotential = potentialsToUse[partitionPotentialIndex];
-        const partitionPotentialData = shapeDataMap.get(partitionPotential.canonicalForm);
-        const partitionPlacements = partitionPotentialData?.validPlacements ?? [];
-        const potentialIndexAfterPartition = partitionPotentialIndex + 1; // Index to start search in branches
-
-        // Task 1: Skip the chosen partition potential
-        const skipPayload: BacktrackingBranchPayload = { 
-            startPlacements: [], 
-            startPotentialIndex: potentialIndexAfterPartition, // Start after the skipped one
-            // Need to filter out the skipped potential from the context passed?
-            // Alternative: Worker skips the partitionPotentialIndex if encountered.
-            // Let's keep context simple and handle skipping in worker (requires small worker mod)
-            context: { ...context, // Pass full context for now
-                 potentials: potentialsToUse // Send original list 
-            }, 
-            originatingSolverType: 'maximal',
-            partitionIndexToSkip: partitionPotentialIndex // Explicitly tell worker which index to skip
-        };
-        const skipTask: WorkerTaskPayload = { type: 'BACKTRACKING_BRANCH', data: skipPayload };
-        try {
-            const skipPromise = workerPoolRef.current.exec('processParallelTask', [skipTask]);
-            if (skipPromise) allPromises.push(skipPromise);
-        } catch (execError) { console.error("Error dispatching 'skip partition' backtracking task:", execError); }
-
-        // Tasks 2...N: Place the chosen partition potential
-        for (const placementMask of partitionPlacements) {
-            const startPlacement: PlacementRecord = { shapeId: partitionPotential.id, placementMask };
-    const branchPayload: BacktrackingBranchPayload = {
-                startPlacements: [startPlacement], 
-                startPotentialIndex: potentialIndexAfterPartition, // Start after the placed one
-                context: { ...context, // Pass full context
-                    potentials: potentialsToUse 
-                 }, 
-                originatingSolverType: 'maximal',
-                partitionIndexToSkip: partitionPotentialIndex // Still need to skip this index in sub-branches
-            };
-            const branchTask: WorkerTaskPayload = { type: 'BACKTRACKING_BRANCH', data: branchPayload };
-            try {
-                const branchPromise = workerPoolRef.current.exec('processParallelTask', [branchTask]);
-                if (branchPromise) allPromises.push(branchPromise);
-            } catch (execError) { console.error(`Error dispatching backtracking task for placement ${placementMask}:`, execError); }
-        }
-
-    } else {
+    const branches = splitMaximalPlacement(context);
+    if (branches.length === 0) {
         console.warn("[runParallelMaximalPlacement] No potentials provided.");
         setIsSolving(false);
         return;
     }
-    // --- End Heuristic Partitioning --- 
+    for (const data of branches) {
+        const branchTask: WorkerTaskPayload = { type: 'BACKTRACKING_BRANCH', data };
+        try {
+            const branchPromise = workerPoolRef.current.exec('processParallelTask', [branchTask]);
+            if (branchPromise) allPromises.push(branchPromise);
+        } catch (execError) { console.error("Error dispatching backtracking task:", execError); }
+    }
     
-    console.log(`[runParallelMaximalPlacement] Dispatched ${allPromises.length} backtracking tasks. Waiting for results...`); // Log count after dispatch
     activeWorkerPromisesRef.current = allPromises; 
 
     // --- Wrap promises to track completion --- // <-- New Block
@@ -1097,7 +1025,6 @@ export default function ShapeDoctor() {
         setSolverStatusMessage(null); 
         // Reset completed task count (optional, could do at start)
         // setCompletedBacktrackingTasks(0);
-        console.log("[runParallelMaximalPlacement] Exiting function.");
     }
   }, [
       solverError, 
@@ -1128,7 +1055,6 @@ export default function ShapeDoctor() {
 
   // --- Unified Solve Handler --- 
   const handleUnifiedSolve = async () => {
-    console.log("[handleUnifiedSolve] Initiating solve...");
     if (!workerPoolRef.current) {
         toast.error("Solver pool not ready.");
         return;
@@ -1147,7 +1073,6 @@ export default function ShapeDoctor() {
     setCurrentExactTilingIndex(-1);
     setSolveProgress(0);
     setCombinationsChecked(0);
-    console.log("[handleUnifiedSolve] combinationsChecked state reset to 0");
     setTotalCombinations(null);
     shapeDataMapRef.current = null; 
     anyExactSolutionFound.current = false;
@@ -1169,7 +1094,6 @@ export default function ShapeDoctor() {
     try {
         // --- 1. Initialize Context (Precomputation) --- // (Keep this section)
         toast.info("Initializing solver context (precomputing placements)...");
-        console.log("Calling initializeSolverContext in worker...");
         const precomputePromise = workerPoolRef.current.exec('initializeSolverContext', [
             currentPotentials,
             currentLockedMask.toString()
@@ -1178,7 +1102,6 @@ export default function ShapeDoctor() {
         const shapeDataMapResult = await precomputePromise;
         activeWorkerPromisesRef.current = [];
         shapeDataMapRef.current = shapeDataMapResult as ShapeDataMap; // Store the map
-        console.log("Solver context initialized. ShapeDataMap stored.");
         toast.success("Solver context ready.");
 
         if (!shapeDataMapRef.current || shapeDataMapRef.current.size === 0) {
@@ -1191,7 +1114,6 @@ export default function ShapeDoctor() {
             return data && data.validPlacements.length > 0;
         });
         const numValidPotentials = validPotentials.length;
-        console.log(`Filtered potentials: ${numValidPotentials} have valid placements.`);
 
         if (numValidPotentials === 0) {
             toast.info("None of the selected shapes have any valid placements on the available grid.");
@@ -1211,7 +1133,6 @@ export default function ShapeDoctor() {
 
         const k = availableTileCount / 4;
         const attemptExactTiling = availableTileCount > 0 && availableTileCount % 4 === 0 && numValidPotentials >= k;
-        console.log(`Available Tiles: ${availableTileCount}, k=${k}, N(valid)=${numValidPotentials}, Attempt Exact Tiling: ${attemptExactTiling}`);
 
         // --- 3. Execute Solver --- // (Modify calls within this section)
         let exactSolutionFound = false;
@@ -1225,7 +1146,6 @@ export default function ShapeDoctor() {
                 } catch (error: any) {
                     if (error.message === 'CombinationsExceeded') {
                         // Allow fallback to proceed
-                        console.log("Combination limit exceeded, proceeding to fallback.");
                     } else {
                         // Rethrow other errors
                         throw error;
@@ -1237,7 +1157,6 @@ export default function ShapeDoctor() {
 
              // Use the captured boolean for fallback decision
              if (!exactSolutionFound) {
-                 console.log("Exact Tiling finished, no solution found. Falling back to Maximal Placement.");
                  toast.info("Exact tiling not found. Trying Maximal Placement...");
                  setCurrentSolver('maximal');
                  if (shapeDataMapRef.current) { 
@@ -1270,7 +1189,6 @@ export default function ShapeDoctor() {
     } finally { // (Keep finally block)
         setIsSolving(false);
         activeWorkerPromisesRef.current = [];
-        console.log("handleUnifiedSolve finished.");
     }
 };
 
@@ -1550,7 +1468,6 @@ export default function ShapeDoctor() {
     if (activeWorkerPromisesRef.current.length > 0) {
       activeWorkerPromisesRef.current.forEach(p => p.cancel());
       activeWorkerPromisesRef.current = [];
-      console.log("Solver task cancellation requested.");
       toast.info("Solver task cancellation requested.");
       // Note: Worker needs to handle cancellation internally to actually stop.
       // State like isSolving will be reset when the promise rejects/resolves after cancellation.
