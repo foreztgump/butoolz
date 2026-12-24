@@ -32,6 +32,7 @@ All notable changes to this project are documented here. Format based on [Keep a
 - **[TEE-2425]** A looping timer that was frozen past zero shows the time it would have reached, and tapping a link closes the mobile menu
 - **[TEE-2413]** The map shows region names on open, requests each marker file once (22 requests, was 44), and its search works from the keyboard
 - **[TEE-2415]** Base Attack shows no final damage or verdict until target defense and level are filled in, and caps crit rate at 100%
+- **[TEE-2424]** Theme colour classes (`bg-card`, `text-muted-foreground`, `border-border` and the like) produce CSS, so panels, menus and buttons have their backgrounds, and a light OS setting no longer changes the dark theme
 - **[TEE-2390]** `npm ci` failed on an out-of-sync lockfile, so the Docker image could not be built
 - **[TEE-2390]** `allowScripts` stops npm from compiling better-sqlite3 on Alpine, which has no Python; the package ships a prebuilt musl binary
 

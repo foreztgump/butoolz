@@ -64,7 +64,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           <Button
             variant="outline"
             size="sm"
-            className="text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))] cursor-pointer"
+            className="text-foreground transition-colors cursor-pointer"
             onClick={handlePrevSolution}
             disabled={solutionsList.length <= 1 || isSolving}
           >
@@ -73,7 +73,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           <Button
             variant="outline"
             size="sm"
-            className="text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))] cursor-pointer"
+            className="text-foreground transition-colors cursor-pointer"
             onClick={handleNextSolution}
             disabled={solutionsList.length <= 1 || isSolving}
           >
@@ -82,7 +82,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            className="bg-[hsl(var(--secondary))] text-[hsl(var(--secondary-foreground))] transition-colors hover:bg-[hsl(var(--primary)_/_0.9)] cursor-pointer"
+            className="transition-colors hover:bg-primary/90 cursor-pointer"
             onClick={handleBackToEdit}
             disabled={isSolving}
           >
@@ -107,7 +107,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         <>
           <Button
             size="sm"
-            className="bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] hover:bg-[hsl(var(--primary)_/_0.9)] transition-colors cursor-pointer"
+            className="transition-colors cursor-pointer"
             onClick={handleSavePotential}
             disabled={
               isSolving ||
@@ -120,7 +120,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           <Button
             variant="outline"
             size="sm"
-            className="text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))] cursor-pointer"
+            className="text-foreground transition-colors cursor-pointer"
             onClick={handleClearSelection}
             disabled={selectedTilesCount === 0}
           >
@@ -129,7 +129,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           <Button
             variant="destructive"
             size="sm"
-            className="text-[hsl(var(--destructive-foreground))] transition-colors hover:bg-[hsl(var(--destructive)_/_0.9)] cursor-pointer"
+            className="transition-colors cursor-pointer"
             onClick={handleResetAll}
           >
             <RotateCcw className="h-4 w-4 mr-1" /> Reset All

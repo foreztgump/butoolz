@@ -30,7 +30,7 @@ import {
 } from "lucide-react"
 import { BASE_CRIT_MULTIPLIER, calculateAverageDamageOutput, calculateFinalDamage } from "./damage"
 
-const VIOLET_ACCENT = "text-violet-600"
+const VIOLET_ACCENT = "text-violet-400"
 const VIOLET_ICON = "text-violet-500"
 const VIOLET_BADGE = "bg-violet-100 text-violet-800 border-violet-300"
 const EMPTY_VALUE = "—"
@@ -817,7 +817,7 @@ export default function BaseAttackCalculator() {
                   <SelectTrigger className="w-1/2 h-8">
                     <SelectValue placeholder="Select Elixir" />
                         </SelectTrigger>
-                  <SelectContent className="z-[999] bg-[hsl(240_10%_6%)] text-popover-foreground border border-[hsl(240_3.7%_15.9%)] shadow-md">
+                  <SelectContent className="z-[999]">
                     {ELIXIR_CHOICES.map((choice) => (
                       <SelectItem key={choice.value} value={choice.value} className="hover:bg-neutral-800 transition-colors duration-150">
                         {choice.label}
@@ -832,7 +832,7 @@ export default function BaseAttackCalculator() {
                   <SelectTrigger className="w-1/2 h-8">
                     <SelectValue placeholder="Select Panacea" />
                         </SelectTrigger>
-                  <SelectContent className="z-[999] bg-[hsl(240_10%_6%)] text-popover-foreground border border-[hsl(240_3.7%_15.9%)] shadow-md">
+                  <SelectContent className="z-[999]">
                     {PANACEA_CHOICES.map((choice) => (
                       <SelectItem key={choice.value} value={choice.value} className="hover:bg-neutral-800 transition-colors duration-150">
                         {choice.label}
@@ -847,7 +847,7 @@ export default function BaseAttackCalculator() {
                   <SelectTrigger className="w-1/2 h-8">
                     <SelectValue placeholder="Select Food" />
                         </SelectTrigger>
-                  <SelectContent className="z-[999] bg-[hsl(240_10%_6%)] text-popover-foreground border border-[hsl(240_3.7%_15.9%)] shadow-md">
+                  <SelectContent className="z-[999]">
                     {FOOD_CHOICES.map((choice) => (
                       <SelectItem key={choice.value} value={choice.value} className="hover:bg-neutral-800 transition-colors duration-150">
                         {choice.label}
@@ -878,13 +878,13 @@ export default function BaseAttackCalculator() {
             <TabsList className="grid w-full grid-cols-2 mb-4">
               <TabsTrigger
                 value="equipment-a"
-                className="flex items-center gap-1 cursor-pointer data-[state=inactive]:text-muted-foreground hover:bg-red-500 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
+                className="flex items-center gap-1 cursor-pointer hover:text-violet-200 hover:bg-violet-900/30 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
               >
                 <SwordIcon size={16} className="mr-1" /> Equipment A
                         </TabsTrigger>
               <TabsTrigger
                 value="equipment-b"
-                className="flex items-center gap-1 cursor-pointer data-[state=inactive]:text-muted-foreground hover:bg-red-500 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
+                className="flex items-center gap-1 cursor-pointer hover:text-violet-200 hover:bg-violet-900/30 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
               >
                 <SwordIcon size={16} className="mr-1" /> Equipment B
                         </TabsTrigger>

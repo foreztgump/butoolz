@@ -1,6 +1,30 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+}
+
 @layer base {
   :root {
     --background: 210 20% 99%;
@@ -49,7 +73,7 @@
     --destructive-foreground: 0 0% 98%;
     --border: 240 3.7% 15.9%;
     --input: 240 3.7% 15.9%;
-    --ring: 262 83% 58%; /* Ensure this is the only active --ring definition for .dark */
+    --ring: 257 100% 76%; /* Ensure this is the only active --ring definition for .dark */
     
     /* RGB values for primary color (124, 58, 237) - violet-600 - Keep original for dark mode */
     --primary-rgb: 124 58 237;
@@ -246,9 +270,9 @@
 .dark input[data-slot="input"]:focus-visible {
   outline: 2px solid transparent !important; /* Reset outline */
   outline-offset: 2px !important;
-  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--primary)) !important;
+  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring)) !important;
   /* Ensure border matches ring on focus if needed */
-   border-color: hsl(var(--primary)) !important;
+   border-color: hsl(var(--ring)) !important;
 }
 
 /* Dark theme overrides for Buttons inside Leaflet Popups */

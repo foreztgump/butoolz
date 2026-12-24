@@ -129,7 +129,7 @@ const MapSearch: React.FC<MapSearchProps> = ({
       {isOpen && error && <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-destructive p-2 text-sm text-destructive-foreground shadow-md">{error}</div>}
 
       {showResults && (
-        <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-[hsl(var(--popover))] text-[hsl(var(--popover-foreground))] shadow-md">
+        <div className="absolute mt-1 w-[calc(100%-0.5rem)] left-1 rounded-md bg-popover text-popover-foreground shadow-md">
           <ScrollArea className="h-60 w-full p-2">
             {searchResults.length > 0 ? (
               <SearchResultList
@@ -139,7 +139,7 @@ const MapSearch: React.FC<MapSearchProps> = ({
                 onSelect={handleSelectResult}
               />
             ) : (
-              <p className="p-2 text-sm text-[hsl(var(--muted-foreground))] text-center">No results found.</p>
+              <p className="p-2 text-sm text-muted-foreground text-center">No results found.</p>
             )}
           </ScrollArea>
         </div>
@@ -172,10 +172,10 @@ const SearchResultList: React.FC<SearchResultListProps> = ({ listboxId, results,
           role="option"
           aria-selected={index === activeIndex}
           onClick={() => onSelect(marker)}
-          className="cursor-pointer p-2 rounded text-sm hover:bg-[hsl(var(--accent))] aria-selected:bg-[hsl(var(--accent))] aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-[hsl(var(--ring))]"
+          className="cursor-pointer p-2 rounded text-sm hover:bg-accent aria-selected:bg-accent aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-ring"
         >
           {marker.title || 'Untitled Marker'}
-          <span className="text-xs text-[hsl(var(--muted-foreground))] ml-1">({marker.popup.split('<br>')[0]})</span>
+          <span className="text-xs text-muted-foreground ml-1">({marker.popup.split('<br>')[0]})</span>
         </li>
       ))}
     </ul>

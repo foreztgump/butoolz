@@ -44,7 +44,7 @@ export default function TimersPage() {
             asChild
             variant="default"
             size="sm"
-            className="border border-[#7F00FF] bg-[#000000] text-primary-foreground transition-colors hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))] cursor-pointer"
+            className="border border-[#7F00FF] bg-[#000000] text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
           >
             <a
               href="https://github.com/foreztgump/butools-timer-desktop/releases/download/v1.1.1/BuTools-Timer.Setup.1.1.1.exe"
@@ -58,7 +58,7 @@ export default function TimersPage() {
             asChild
             variant="outline"
             size="sm"
-            className="border border-input bg-background text-foreground transition-colors hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))] cursor-pointer"
+            className="text-foreground transition-colors cursor-pointer"
           >
             <a
               href="https://github.com/foreztgump/butools-timer-desktop"
@@ -89,7 +89,7 @@ export default function TimersPage() {
              onClick={() => addTimer(preset)}
              variant="outline"
              size="sm"
-             className="transition-colors hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))] cursor-pointer"
+             className="transition-colors cursor-pointer"
              aria-label={`Add ${preset.title} timer`}
            >
             Add {preset.title}
@@ -101,7 +101,7 @@ export default function TimersPage() {
                onClick={() => activeTimers.forEach(t => removeTimer(t.instanceId))}
                variant="destructive"
                size="sm"
-               className="transition-colors hover:bg-[hsl(var(--destructive))] cursor-pointer"
+               className="transition-colors cursor-pointer"
              >
                  Remove All
              </Button>

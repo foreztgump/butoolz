@@ -300,7 +300,7 @@ const Map = () => {
 
       {/* Conditionally render MapContainer only when bounds are ready */}
       {isLoadingAllData && <div className="absolute inset-0 flex items-center justify-center bg-background/50 z-10 text-lg">Loading Map Data...</div>}
-      {loadError && <div className="absolute inset-0 flex items-center justify-center bg-background/50 z-10 text-destructive text-lg">Error: {loadError}</div>}
+      {loadError && <div className="absolute inset-0 flex items-center justify-center bg-background/50 z-10 text-red-400 text-lg">Error: {loadError}</div>}
       {!isLoadingAllData && !loadError && estimatedBounds && (
         <MapContainer
           center={mapCenter}

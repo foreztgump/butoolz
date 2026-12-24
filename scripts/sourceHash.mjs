@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const SOURCES = [
   'app', 'components', 'data', 'lib', 'public', 'scripts',
   'package.json', 'package-lock.json',
-  'next.config.ts', 'postcss.config.mjs', 'tailwind.config.ts', 'worker.webpack.config.js',
+  'next.config.ts', 'postcss.config.mjs', 'worker.webpack.config.js',
   'tsconfig.json', 'tsconfig.worker.json',
 ];
 // The build writes this folder, so a clean checkout does not have it.

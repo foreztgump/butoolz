@@ -102,7 +102,7 @@ export default function Header() {
 
         {/* Mobile navigation */}
         {isMenuOpen && (
-          <div className="absolute top-14 left-0 right-0 bg-[hsl(240_10%_3.9%)] border-b border-[hsl(240_3.7%_15.9%)] md:hidden z-[2000]">
+          <div className="absolute top-14 left-0 right-0 bg-background border-b md:hidden z-[2000]">
             <div className="container py-3 flex flex-col gap-2">
 
               {/* Calculators Section */}
