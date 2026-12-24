@@ -29,6 +29,7 @@ All notable changes to this project are documented here. Format based on [Keep a
 - **[TEE-2410]** Gear Score shows no score for a slot until gear rank, fortify rank and fortify level are all chosen
 - **[TEE-2411]** The cookie banner remembers the visitor's choice, and a saved Accept restores analytics consent before the first page view
 - **[TEE-2412]** Timers play the most recent missed cue after the tab was frozen or throttled, and share one audio context
+- **[TEE-2425]** A looping timer that was frozen past zero shows the time it would have reached, and tapping a link closes the mobile menu
 - **[TEE-2413]** The map shows region names on open, requests each marker file once (22 requests, was 44), and its search works from the keyboard
 - **[TEE-2415]** Base Attack shows no final damage or verdict until target defense and level are filled in, and caps crit rate at 100%
 - **[TEE-2390]** `npm ci` failed on an out-of-sync lockfile, so the Docker image could not be built

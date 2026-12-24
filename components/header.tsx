@@ -10,6 +10,7 @@ import { Menu, X, Calculator, Sparkles, Clock, Puzzle, Heart, Map } from "lucide
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const closeMenu = () => setIsMenuOpen(false)
 
   return (
     <header className="sticky top-0 z-[1010] w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -107,13 +108,13 @@ export default function Header() {
               {/* Calculators Section */}
               <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">Calculators</div>
               <Button variant="ghost" size="sm" asChild className="w-full justify-start pl-6">
-                <Link href="/gearscore_cal">
+                <Link href="/gearscore_cal" onClick={closeMenu}>
                   <Calculator className="h-4 w-4 mr-1.5" />
                   Gear Scores
                 </Link>
               </Button>
               <Button variant="ghost" size="sm" asChild className="w-full justify-start pl-6">
-                <Link href="/baseatkcal">
+                <Link href="/baseatkcal" onClick={closeMenu}>
                   <Calculator className="h-4 w-4 mr-1.5" />
                   Base Attack
                 </Link>
@@ -124,35 +125,35 @@ export default function Header() {
 
               {/* Direct Links (Keep original styling/icons) */}
               <Button variant="ghost" size="sm" asChild className="w-full justify-start">
-                <Link href="/runes_dreaming">
+                <Link href="/runes_dreaming" onClick={closeMenu}>
                   <Sparkles className="h-4 w-4 mr-1.5" />
                   Runes
                 </Link>
               </Button>
 
               <Button variant="ghost" size="sm" asChild className="w-full justify-start">
-                <Link href="/timers">
+                <Link href="/timers" onClick={closeMenu}>
                   <Clock className="h-4 w-4 mr-1.5" />
                   Timers
                 </Link>
               </Button>
 
               <Button variant="ghost" size="sm" asChild className="w-full justify-start">
-                <Link href="/shapedoctor">
+                <Link href="/shapedoctor" onClick={closeMenu}>
                   <Puzzle className="h-4 w-4 mr-1.5" />
                   Shape Doctor
                 </Link>
               </Button>
 
               <Button variant="ghost" size="sm" asChild className="w-full justify-start">
-                <Link href="/map">
+                <Link href="/map" onClick={closeMenu}>
                   <Map className="h-4 w-4 mr-1.5" />
                   Map
                 </Link>
               </Button>
 
               <Button variant="ghost" size="sm" asChild className="w-full justify-start">
-                <Link href="/donate">
+                <Link href="/donate" onClick={closeMenu}>
                   <Heart className="h-4 w-4 mr-1.5" />
                   Donate
                 </Link>

@@ -6,6 +6,7 @@ export const COUNTDOWN_BEEP = 'beep-short';
 interface SecondsPassed {
   previousSecond: number;
   newSecond: number;
+  completedCycles: number;
 }
 
 function voiceCueAt(second: number, preset: TimerPreset): string | null {
@@ -23,14 +24,19 @@ function beepCueAt(second: number, preset: TimerPreset): string | null {
 
 // A throttled or frozen tab can skip seconds between two ticks, so the latest passed second that has a cue wins.
 export function pickCue(
-  { previousSecond, newSecond }: SecondsPassed,
+  { previousSecond, newSecond, completedCycles }: SecondsPassed,
   preset: TimerPreset,
   audioMode: AudioMode,
 ): string | null {
   const cueAt = audioMode === 'voice' ? voiceCueAt : beepCueAt;
-  for (let second = newSecond; second < previousSecond; second++) {
-    const cue = cueAt(second, preset);
-    if (cue) return cue;
-  }
-  return null;
+  const latestCue = (from: number, until: number): string | null => {
+    for (let second = from; second < until; second++) {
+      const cue = cueAt(second, preset);
+      if (cue) return cue;
+    }
+    return null;
+  };
+  if (completedCycles === 0) return latestCue(newSecond, previousSecond);
+  const previousCycleStart = completedCycles > 1 ? preset.initialTime : previousSecond;
+  return latestCue(newSecond, preset.initialTime) ?? latestCue(0, previousCycleStart);
 }
