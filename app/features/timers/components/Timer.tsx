@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { pickCue, COMPLETION_BEEP, COUNTDOWN_BEEP } from '../cues';
+import { countdownAt } from '../countdown';
 import { TimerAudio } from '../timerAudio';
 import type { AudioMode, TimerPreset } from '../types'; // Import types
 
@@ -342,7 +343,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
 
           const elapsedSinceStart = (currentTime - startTimestamp) / 1000;
           const totalElapsedTime = timeElapsedBeforePauseRef.current + elapsedSinceStart;
-          let newTimeLeft = preset.initialTime - totalElapsedTime;
+          const { timeLeft: newTimeLeft, cycleElapsed, hasLooped } = countdownAt(totalElapsedTime, preset.initialTime);
 
           if (isNaN(newTimeLeft)) {
              console.error(`[${id}] newTimeLeft became NaN! Stopping timer.`);
@@ -350,28 +351,17 @@ const Timer: React.FC<TimerProps> = React.memo(({
              return;
           }
 
-          const prevWholeSecond = lastWholeSecondNotifiedRef.current;
-          const newWholeSecond = Math.floor(Math.max(0, newTimeLeft));
+          const newWholeSecond = Math.floor(newTimeLeft);
+          const previousSecond = lastWholeSecondNotifiedRef.current ?? newWholeSecond;
+          const cue = pickCue({ previousSecond, newSecond: newWholeSecond, hasLooped }, preset, localAudioMode);
+          if (cue && !isMuted) audio.play(audioFileMap[cue]);
+          lastWholeSecondNotifiedRef.current = newWholeSecond;
 
-          if (prevWholeSecond !== null && prevWholeSecond > newWholeSecond) {
-              const cue = pickCue({ previousSecond: prevWholeSecond, newSecond: newWholeSecond }, preset, localAudioMode);
-              if (cue && !isMuted) audio.play(audioFileMap[cue]);
-               lastWholeSecondNotifiedRef.current = newWholeSecond;
-          } else if (prevWholeSecond === null) {
-               lastWholeSecondNotifiedRef.current = newWholeSecond;
+          if (hasLooped) {
+              timeElapsedBeforePauseRef.current = cycleElapsed;
+              startTimeTimestampRef.current = currentTime;
           }
-
-          if (newTimeLeft <= 0) {
-              // Timer reached zero. Only reset state here.
-              // Sound playing is handled entirely by the countdown logic above.
-              
-              setTimeLeft(preset.initialTime);
-              timeElapsedBeforePauseRef.current = 0;
-              startTimeTimestampRef.current = performance.now(); // Reset start time for immediate restart if needed
-              lastWholeSecondNotifiedRef.current = Math.floor(preset.initialTime);
-          } else {
-              setTimeLeft(newTimeLeft);
-          }
+          setTimeLeft(newTimeLeft);
       };
 
       intervalRef.current = setInterval(tick, INTERVAL_MS);
