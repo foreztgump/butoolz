@@ -544,7 +544,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
                         <Bell style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                       }
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-red-400 hover:text-red-400 hover:bg-destructive/10">
+                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-red-400 hover:text-red-400 hover:bg-destructive/40">
                       <X style={{ width: `${Math.max(12, Math.round(baseCloseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                     </Button>
                  </div>

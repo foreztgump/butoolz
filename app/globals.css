@@ -270,9 +270,9 @@
 .dark input[data-slot="input"]:focus-visible {
   outline: 2px solid transparent !important; /* Reset outline */
   outline-offset: 2px !important;
-  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--primary)) !important;
+  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring)) !important;
   /* Ensure border matches ring on focus if needed */
-   border-color: hsl(var(--primary)) !important;
+   border-color: hsl(var(--ring)) !important;
 }
 
 /* Dark theme overrides for Buttons inside Leaflet Popups */
