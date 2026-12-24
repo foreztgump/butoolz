@@ -544,7 +544,7 @@ export default function RunesDreaming() {
                      className={`flex items-center justify-between p-4 rounded-[calc(var(--radius)-1px)] cursor-pointer transition-all duration-300 ${
                        mountBonusEnabled
                          ? 'bg-card hover:bg-card/80'
-                         : 'bg-muted/30 hover:bg-muted/50'
+                         : 'bg-card hover:bg-muted'
                      }`}
                      onClick={() => setMountBonusEnabled(prev => !prev)}
                    >

@@ -242,7 +242,7 @@ export default function GearScoreCalculator() {
                         </SelectContent>
                       </Select>
                     </TableCell>
-                    <TableCell className="text-right font-medium text-violet-600">{scores[scoreKey]}</TableCell>
+                    <TableCell className="text-right font-medium text-violet-400">{scores[scoreKey]}</TableCell>
                   </TableRow>
                 )
               })}
@@ -261,7 +261,7 @@ export default function GearScoreCalculator() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-center">
-                <p className="text-3xl font-bold text-violet-600">{scores.total_score}</p>
+                <p className="text-3xl font-bold text-violet-400">{scores.total_score}</p>
               </CardContent>
             </CardContent>
           </Card>

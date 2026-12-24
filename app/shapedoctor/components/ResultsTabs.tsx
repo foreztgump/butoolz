@@ -65,7 +65,7 @@ const ResultsTabs: React.FC<ResultsTabsProps> = ({
                 key={`predefined-${index}`}
                 variant="ghost"
                 size="icon"
-                className="w-20 h-20 p-0 bg-transparent hover:bg-muted/50 text-muted-foreground hover:text-foreground flex items-center justify-center rounded-md cursor-pointer transition-colors duration-150"
+                className="w-20 h-20 p-0 bg-transparent text-muted-foreground hover:text-foreground flex items-center justify-center rounded-md cursor-pointer transition-colors duration-150"
                 onClick={() => handleAddPredefinedPotential(shapeString)}
                 disabled={isSolving}
                 aria-label={`Add predefined shape ${index + 1}`}
@@ -111,7 +111,7 @@ const ResultsTabs: React.FC<ResultsTabsProps> = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity transition-colors cursor-pointer"
+                  className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-destructive/10 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity transition-colors cursor-pointer"
                   onClick={() => handleDeletePotential(index)}
                   disabled={isSolving}
                   aria-label={`Delete potential ${index + 1}`}

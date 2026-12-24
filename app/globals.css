@@ -73,7 +73,7 @@
     --destructive-foreground: 0 0% 98%;
     --border: 240 3.7% 15.9%;
     --input: 240 3.7% 15.9%;
-    --ring: 262 83% 58%; /* Ensure this is the only active --ring definition for .dark */
+    --ring: 257 100% 76%; /* Ensure this is the only active --ring definition for .dark */
     
     /* RGB values for primary color (124, 58, 237) - violet-600 - Keep original for dark mode */
     --primary-rgb: 124 58 237;

@@ -529,7 +529,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
                       value={localVolume}
                       disabled={isMuted}
                       onChange={(e) => setLocalVolume(parseFloat(e.target.value))}
-                      className="h-1.5 cursor-pointer disabled:opacity-50 accent-primary mx-1"
+                      className="h-1.5 cursor-pointer disabled:opacity-50 accent-violet-400 mx-1"
                       style={{ width: `${Math.max(25, Math.round(baseSliderWidthPx * scaleFactor))}px` }}
                       title={`Volume: ${Math.round(localVolume * 100)}%`}
                       role="slider"
@@ -544,7 +544,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
                         <Bell style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                       }
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-red-400 hover:bg-destructive/10">
+                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-red-400 hover:text-red-400 hover:bg-destructive/10">
                       <X style={{ width: `${Math.max(12, Math.round(baseCloseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                     </Button>
                  </div>

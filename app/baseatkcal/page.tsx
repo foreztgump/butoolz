@@ -30,7 +30,7 @@ import {
 } from "lucide-react"
 import { BASE_CRIT_MULTIPLIER, calculateAverageDamageOutput, calculateFinalDamage } from "./damage"
 
-const VIOLET_ACCENT = "text-violet-600"
+const VIOLET_ACCENT = "text-violet-400"
 const VIOLET_ICON = "text-violet-500"
 const VIOLET_BADGE = "bg-violet-100 text-violet-800 border-violet-300"
 const EMPTY_VALUE = "—"
@@ -878,13 +878,13 @@ export default function BaseAttackCalculator() {
             <TabsList className="grid w-full grid-cols-2 mb-4">
               <TabsTrigger
                 value="equipment-a"
-                className="flex items-center gap-1 cursor-pointer data-[state=inactive]:text-muted-foreground hover:bg-red-500 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
+                className="flex items-center gap-1 cursor-pointer hover:text-violet-200 hover:bg-violet-900/30 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
               >
                 <SwordIcon size={16} className="mr-1" /> Equipment A
                         </TabsTrigger>
               <TabsTrigger
                 value="equipment-b"
-                className="flex items-center gap-1 cursor-pointer data-[state=inactive]:text-muted-foreground hover:bg-red-500 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
+                className="flex items-center gap-1 cursor-pointer hover:text-violet-200 hover:bg-violet-900/30 data-[state=active]:text-violet-300 data-[state=active]:shadow-inner data-[state=active]:bg-violet-900/50 transition-colors duration-150 rounded-md"
               >
                 <SwordIcon size={16} className="mr-1" /> Equipment B
                         </TabsTrigger>
