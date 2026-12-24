@@ -1,10 +1,11 @@
 interface Countdown {
   timeLeft: number;
   cycleElapsed: number;
-  hasLooped: boolean;
+  completedCycles: number;
 }
 
 export function countdownAt(elapsedSeconds: number, cycleSeconds: number): Countdown {
   const cycleElapsed = elapsedSeconds % cycleSeconds;
-  return { timeLeft: cycleSeconds - cycleElapsed, cycleElapsed, hasLooped: elapsedSeconds >= cycleSeconds };
+  const completedCycles = Math.floor(elapsedSeconds / cycleSeconds);
+  return { timeLeft: cycleSeconds - cycleElapsed, cycleElapsed, completedCycles };
 }

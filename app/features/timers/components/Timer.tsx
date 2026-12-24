@@ -343,7 +343,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
 
           const elapsedSinceStart = (currentTime - startTimestamp) / 1000;
           const totalElapsedTime = timeElapsedBeforePauseRef.current + elapsedSinceStart;
-          const { timeLeft: newTimeLeft, cycleElapsed, hasLooped } = countdownAt(totalElapsedTime, preset.initialTime);
+          const { timeLeft: newTimeLeft, cycleElapsed, completedCycles } = countdownAt(totalElapsedTime, preset.initialTime);
 
           if (isNaN(newTimeLeft)) {
              console.error(`[${id}] newTimeLeft became NaN! Stopping timer.`);
@@ -353,11 +353,11 @@ const Timer: React.FC<TimerProps> = React.memo(({
 
           const newWholeSecond = Math.floor(newTimeLeft);
           const previousSecond = lastWholeSecondNotifiedRef.current ?? newWholeSecond;
-          const cue = pickCue({ previousSecond, newSecond: newWholeSecond, hasLooped }, preset, localAudioMode);
+          const cue = pickCue({ previousSecond, newSecond: newWholeSecond, completedCycles }, preset, localAudioMode);
           if (cue && !isMuted) audio.play(audioFileMap[cue]);
           lastWholeSecondNotifiedRef.current = newWholeSecond;
 
-          if (hasLooped) {
+          if (completedCycles > 0) {
               timeElapsedBeforePauseRef.current = cycleElapsed;
               startTimeTimestampRef.current = currentTime;
           }
