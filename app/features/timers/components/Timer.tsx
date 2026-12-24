@@ -471,7 +471,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
   const innerBoxClasses = useMemo(() => {
       return `
         flex flex-col flex-grow h-full w-full // Layout classes
-        bg-[hsl(240_10%_6%)] text-card-foreground // Re-apply explicit HSL value for dark card bg as workaround
+        bg-card text-card-foreground
         border rounded-lg shadow-lg overflow-hidden // Border, rounding, shadow, overflow
         transition-colors duration-300 // Smooth border color transition
         isolate // Creates new stacking context
@@ -496,7 +496,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
         className="relative shadow-lg overflow-hidden"
         axis="both"
         handle={(
-            <div className="react-resizable-handle absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize bg-primary/20 hover:bg-primary/50 rounded-tl-md border-l border-t border-primary/50 z-10" />
+            <div className="react-resizable-handle absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize bg-primary/20 hover:bg-primary/50 rounded-tl-md rounded-br-lg border-l border-t border-primary/50 z-10" />
         )}
       >
         <motion.div
@@ -544,7 +544,7 @@ const Timer: React.FC<TimerProps> = React.memo(({
                         <Bell style={{ width: `${Math.max(10, Math.round(baseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                       }
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-destructive hover:bg-destructive/10">
+                    <Button variant="ghost" size="icon" onClick={handleClose} title="Close Timer" aria-label={`Close ${preset.title} timer`} className="h-6 w-6 text-red-400 hover:bg-destructive/10">
                       <X style={{ width: `${Math.max(12, Math.round(baseCloseIconSizePx * scaleFactor))}px`, height: 'auto' }}/>
                     </Button>
                  </div>

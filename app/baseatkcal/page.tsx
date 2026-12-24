@@ -817,7 +817,7 @@ export default function BaseAttackCalculator() {
                   <SelectTrigger className="w-1/2 h-8">
                     <SelectValue placeholder="Select Elixir" />
                         </SelectTrigger>
-                  <SelectContent className="z-[999] bg-[hsl(240_10%_6%)] text-popover-foreground border border-[hsl(240_3.7%_15.9%)] shadow-md">
+                  <SelectContent className="z-[999]">
                     {ELIXIR_CHOICES.map((choice) => (
                       <SelectItem key={choice.value} value={choice.value} className="hover:bg-neutral-800 transition-colors duration-150">
                         {choice.label}
@@ -832,7 +832,7 @@ export default function BaseAttackCalculator() {
                   <SelectTrigger className="w-1/2 h-8">
                     <SelectValue placeholder="Select Panacea" />
                         </SelectTrigger>
-                  <SelectContent className="z-[999] bg-[hsl(240_10%_6%)] text-popover-foreground border border-[hsl(240_3.7%_15.9%)] shadow-md">
+                  <SelectContent className="z-[999]">
                     {PANACEA_CHOICES.map((choice) => (
                       <SelectItem key={choice.value} value={choice.value} className="hover:bg-neutral-800 transition-colors duration-150">
                         {choice.label}
@@ -847,7 +847,7 @@ export default function BaseAttackCalculator() {
                   <SelectTrigger className="w-1/2 h-8">
                     <SelectValue placeholder="Select Food" />
                         </SelectTrigger>
-                  <SelectContent className="z-[999] bg-[hsl(240_10%_6%)] text-popover-foreground border border-[hsl(240_3.7%_15.9%)] shadow-md">
+                  <SelectContent className="z-[999]">
                     {FOOD_CHOICES.map((choice) => (
                       <SelectItem key={choice.value} value={choice.value} className="hover:bg-neutral-800 transition-colors duration-150">
                         {choice.label}

@@ -201,10 +201,10 @@ export default function GearScoreCalculator() {
                         <SelectTrigger className="h-9 w-[110px]">
                           <SelectValue placeholder="Select rank" />
                         </SelectTrigger>
-                        <SelectContent className="z-[999] border border-[hsl(240_3.7%_15.9%)] bg-[hsl(240_10%_4%)]">
-                          <SelectItem value="0" className="hover:bg-[hsl(240_3.7%_15.9%)]">-</SelectItem>
-                          <SelectItem value="1" className="hover:bg-[hsl(240_3.7%_15.9%)]">A Gear</SelectItem>
-                          <SelectItem value="2" className="hover:bg-[hsl(240_3.7%_15.9%)]">S/S+ Gear</SelectItem>
+                        <SelectContent className="z-[999]">
+                          <SelectItem value="0">-</SelectItem>
+                          <SelectItem value="1">A Gear</SelectItem>
+                          <SelectItem value="2">S/S+ Gear</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -216,10 +216,10 @@ export default function GearScoreCalculator() {
                         <SelectTrigger className="h-9 w-[120px]">
                           <SelectValue placeholder="Select rank" />
                         </SelectTrigger>
-                        <SelectContent className="z-[999] border border-[hsl(240_3.7%_15.9%)] bg-[hsl(240_10%_4%)]">
-                          <SelectItem value="0" className="hover:bg-[hsl(240_3.7%_15.9%)]">-</SelectItem>
-                          <SelectItem value="1" className="hover:bg-[hsl(240_3.7%_15.9%)]">Legendary</SelectItem>
-                          <SelectItem value="2" className="hover:bg-[hsl(240_3.7%_15.9%)]">Mystic</SelectItem>
+                        <SelectContent className="z-[999]">
+                          <SelectItem value="0">-</SelectItem>
+                          <SelectItem value="1">Legendary</SelectItem>
+                          <SelectItem value="2">Mystic</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -231,14 +231,14 @@ export default function GearScoreCalculator() {
                         <SelectTrigger className="h-9 w-[90px]">
                           <SelectValue placeholder="Select level" />
                         </SelectTrigger>
-                        <SelectContent className="z-[999] border border-[hsl(240_3.7%_15.9%)] bg-[hsl(240_10%_4%)]">
-                          <SelectItem value="0" className="hover:bg-[hsl(240_3.7%_15.9%)]">-</SelectItem>
-                          <SelectItem value="1" className="hover:bg-[hsl(240_3.7%_15.9%)]">+0</SelectItem>
-                          <SelectItem value="2" className="hover:bg-[hsl(240_3.7%_15.9%)]">+1</SelectItem>
-                          <SelectItem value="3" className="hover:bg-[hsl(240_3.7%_15.9%)]">+2</SelectItem>
-                          <SelectItem value="4" className="hover:bg-[hsl(240_3.7%_15.9%)]">+3</SelectItem>
-                          <SelectItem value="5" className="hover:bg-[hsl(240_3.7%_15.9%)]">+4</SelectItem>
-                          <SelectItem value="6" className="hover:bg-[hsl(240_3.7%_15.9%)]">+5</SelectItem>
+                        <SelectContent className="z-[999]">
+                          <SelectItem value="0">-</SelectItem>
+                          <SelectItem value="1">+0</SelectItem>
+                          <SelectItem value="2">+1</SelectItem>
+                          <SelectItem value="3">+2</SelectItem>
+                          <SelectItem value="4">+3</SelectItem>
+                          <SelectItem value="5">+4</SelectItem>
+                          <SelectItem value="6">+5</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>

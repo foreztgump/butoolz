@@ -198,12 +198,12 @@ const RuneSelector = React.memo(({ field, value, onChange }: {
         <SelectTrigger className="h-8 w-full py-1 px-2 text-xs focus:ring-1 focus:ring-violet-500">
             <SelectValue placeholder="-" />
         </SelectTrigger>
-        <SelectContent className="z-[100] border border-[hsl(240_3.7%_15.9%)] bg-[hsl(240_10%_4%)] max-h-60 overflow-y-auto">
+        <SelectContent className="z-[100] max-h-60 overflow-y-auto">
             {RUNE_OPTIONS.map((option) => (
                 <SelectItem
                     key={option.value}
                     value={option.value}
-                    className="hover:bg-[hsl(240_3.7%_15.9%)] text-xs px-2 py-1.5"
+                    className="text-xs px-2 py-1.5"
                 >
                     <div className="flex items-center space-x-1.5">
                         <span className={`inline-block w-3 h-3 rounded-sm ${option.color}`} />
@@ -225,12 +225,12 @@ const TierSelector = React.memo(({ gearPieceId, value, onChange }: {
     <SelectTrigger className="h-8 w-[110px] py-1 px-2 text-xs focus:ring-1 focus:ring-violet-500">
       <SelectValue />
     </SelectTrigger>
-    <SelectContent className="z-[100] border border-[hsl(240_3.7%_15.9%)] bg-[hsl(240_10%_4%)] max-h-60 overflow-y-auto">
+    <SelectContent className="z-[100] max-h-60 overflow-y-auto">
       {TIER_OPTIONS.map((option) => (
         <SelectItem
           key={option.value}
           value={option.value}
-          className="hover:bg-[hsl(240_3.7%_15.9%)] text-xs px-2 py-1.5"
+          className="text-xs px-2 py-1.5"
         >
           <div className="flex items-center space-x-1.5">
             <span className={cn("inline-block w-3 h-3 rounded-sm", option.color)} />
@@ -441,13 +441,13 @@ export default function RunesDreaming() {
         <div className="flex flex-wrap gap-2 justify-between items-center">
           <div className="flex flex-wrap gap-2">
              {/* Using optimized handlers */}
-            <Button variant="outline" size="sm" className="text-xs cursor-pointer hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))]" onClick={resetAll}>
+            <Button variant="outline" size="sm" className="text-xs cursor-pointer" onClick={resetAll}>
               <RefreshCw className="h-3 w-3 mr-1" /> Reset All
             </Button>
-            <Button variant="outline" size="sm" className="text-xs cursor-pointer hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))]" onClick={exportConfiguration}>
+            <Button variant="outline" size="sm" className="text-xs cursor-pointer" onClick={exportConfiguration}>
               <Copy className="h-3 w-3 mr-1" /> Export
             </Button>
-             <Button variant="outline" size="sm" className="text-xs cursor-pointer hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))]" onClick={importConfiguration}>
+             <Button variant="outline" size="sm" className="text-xs cursor-pointer" onClick={importConfiguration}>
               <ClipboardPaste className="h-3 w-3 mr-1" /> Import
             </Button>
           </div>
@@ -595,7 +595,7 @@ export default function RunesDreaming() {
                                   <div className={`w-5 h-5 ${RUNE_COLOR_MAP[type]} rounded-full`}></div>
                                   <span className="text-base font-bold mt-0.5">
                                     {results[type]}
-                                    {mountBonusEnabled && <span className="text-xs font-normal text-primary ml-0.5">(+1)</span>}
+                                    {mountBonusEnabled && <span className="text-xs font-normal text-violet-400 ml-0.5">(+1)</span>}
                                   </span>
                                   <span className="text-xs text-muted-foreground">{RUNE_OPTIONS.find(o => o.value === type)?.label}</span>
                                 </div>
@@ -631,7 +631,7 @@ export default function RunesDreaming() {
                                        key={`${rune.value}-fill`}
                                        variant="outline"
                                        size="sm"
-                                       className="flex items-center gap-1 text-xs cursor-pointer hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))]" 
+                                       className="flex items-center gap-1 text-xs cursor-pointer" 
                                        onClick={() => fillEmptySlots(rune.value)} // Use stable handler
                                      >
                                        <div className={`w-3 h-3 rounded-full ${rune.color}`}></div>
@@ -682,7 +682,7 @@ export default function RunesDreaming() {
                              </div>
                           </CardContent>
                           <CardFooter>
-                             <Button variant="outline" size="sm" className="w-full cursor-pointer hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))]" onClick={() => applyPreset(preset)}>Apply Preset</Button>
+                             <Button variant="outline" size="sm" className="w-full cursor-pointer" onClick={() => applyPreset(preset)}>Apply Preset</Button>
                           </CardFooter>
                        </Card>
                     ))} 

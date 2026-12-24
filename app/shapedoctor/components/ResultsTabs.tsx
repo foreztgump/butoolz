@@ -111,7 +111,7 @@ const ResultsTabs: React.FC<ResultsTabsProps> = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="flex-shrink-0 h-7 w-7 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--destructive))] hover:bg-[hsl(var(--destructive)_/_0.1)] opacity-50 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity transition-colors cursor-pointer"
+                  className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity transition-colors cursor-pointer"
                   onClick={() => handleDeletePotential(index)}
                   disabled={isSolving}
                   aria-label={`Delete potential ${index + 1}`}
